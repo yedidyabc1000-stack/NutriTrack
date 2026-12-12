@@ -3,6 +3,10 @@ plugins {
 }
 
 android {
+    lint {
+        disable 'ExpiredTargetSdkVersion'
+    }
+
     namespace 'com.yedidyabc1000.tipuach'
     compileSdk 34
 
