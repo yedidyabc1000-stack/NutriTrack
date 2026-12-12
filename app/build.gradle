@@ -1,3 +1,7 @@
+def ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")
+def appVersionCode = ciRunNumber == null ? 2 : 1000 + ciRunNumber.toInteger()
+def appVersionName = ciRunNumber == null ? "1.1.0" : "1.1." + ciRunNumber
+
 plugins {
     id 'com.android.application'
 }
@@ -14,8 +18,8 @@ android {
         applicationId 'com.yedidyabc1000.tipuach'
         minSdk 19
         targetSdk 28
-        versionCode 1
-        versionName '1.0.0'
+        versionCode appVersionCode
+        versionName appVersionName
     }
 
     compileOptions {
