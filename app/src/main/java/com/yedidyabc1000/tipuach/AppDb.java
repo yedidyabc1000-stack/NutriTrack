@@ -31,7 +31,10 @@ public class AppDb extends SQLiteOpenHelper {
         public boolean enabled;
         public boolean reminder;
         public int reminderHour;
-        public int reminderMinute;\n        public String reminderFrequency;\n        public int reminderInterval;\n        public String reminderStart;
+        public int reminderMinute;
+        public String reminderFrequency;
+        public int reminderInterval;
+        public String reminderStart;
     }
 
     public AppDb(Context context) {
