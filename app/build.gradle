@@ -1,10 +1,10 @@
-def ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")
-def appVersionCode = ciRunNumber == null ? 2 : 1000 + ciRunNumber.toInteger()
-def appVersionName = ciRunNumber == null ? "1.1.0" : "1.1." + ciRunNumber
-
 plugins {
     id 'com.android.application'
 }
+
+def ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")
+def appVersionCode = ciRunNumber == null ? 2 : 1000 + ciRunNumber.toInteger()
+def appVersionName = ciRunNumber == null ? "1.1.0" : "1.1." + ciRunNumber
 
 android {
     lint {
