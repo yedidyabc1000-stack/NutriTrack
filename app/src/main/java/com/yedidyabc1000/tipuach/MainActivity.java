@@ -420,7 +420,7 @@ public class MainActivity extends android.app.Activity {
                 } else pickReminderTime(t);
             });
         }
-        smallNote("התזכורת תחזור אוטומטית לפי התדירות שנבחרה, גם אחרי הפעלה מחדש של המכשיר.");
+        smallNote("התזכורת חוזרת אוטומטית גם אחרי הפעלה מחדש. אפשר לבחור תדירות עצמאית או לפעול לפי מועדי המשימה.");
         footer("בית",()->showHome(),"רענון",()->showReminders());
         focusFirst();
     }
