@@ -398,7 +398,7 @@ public class MainActivity extends android.app.Activity {
         ArrayList<AppDb.Task> tasks=db.getAllTasks();
         for(final AppDb.Task t:tasks) {
             String details=t.reminder
-                ? String.format(Locale.US,"%02d:%02d",t.reminderHour,t.reminderMinute)+"  ·  "+frequencyLabel(t)
+                ? String.format(Locale.US,"%02d:%02d",t.reminderHour,t.reminderMinute)+"  ·  "+reminderFrequencyLabel(t)
                 : "כבוי";
             button(t.title+"\n"+details,()->{
                 if(t.reminder) {
@@ -422,9 +422,9 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void chooseReminderFrequency(final AppDb.Task task,final int hour,final int minute) {
-        final String[] labels={"כל יום","פעם בשבוע","פעם בחודש","כל יומיים","כל 3 ימים","כל 7 ימים","כל 14 ימים"};
-        final String[] codes={"DAILY","WEEKLY","MONTHLY","INTERVAL","INTERVAL","INTERVAL","INTERVAL"};
-        final int[] intervals={1,7,30,2,3,7,14};
+        final String[] labels={"לפי תדירות המשימה","כל יום","פעם בשבוע","פעם בחודש","כל יומיים","כל 3 ימים","כל 7 ימים","כל 14 ימים"};
+        final String[] codes={"TASK","DAILY","WEEKLY","MONTHLY","INTERVAL","INTERVAL","INTERVAL","INTERVAL"};
+        final int[] intervals={1,1,7,30,2,3,7,14};
         final int[] selected={frequencyIndex(task)};
         new AlertDialog.Builder(this).setTitle("כל כמה זמן להזכיר?")
             .setSingleChoiceItems(labels,selected[0],(dialog,which)->selected[0]=which)
@@ -438,14 +438,24 @@ public class MainActivity extends android.app.Activity {
     }
 
     private int frequencyIndex(AppDb.Task task) {
-        if("DAILY".equals(task.frequency))return 0;
-        if("WEEKLY".equals(task.frequency))return 1;
-        if("MONTHLY".equals(task.frequency))return 2;
-        if(task.intervalDays==2)return 3;
-        if(task.intervalDays==3)return 4;
-        if(task.intervalDays==7)return 5;
-        if(task.intervalDays==14)return 6;
+        if(task.reminderFrequency==null || "TASK".equals(task.reminderFrequency))return 0;
+        if("DAILY".equals(task.reminderFrequency))return 1;
+        if("WEEKLY".equals(task.reminderFrequency))return 2;
+        if("MONTHLY".equals(task.reminderFrequency))return 3;
+        if(task.reminderInterval==2)return 4;
+        if(task.reminderInterval==3)return 5;
+        if(task.reminderInterval==7)return 6;
+        if(task.reminderInterval==14)return 7;
         return 0;
+    }
+
+    private String reminderFrequencyLabel(AppDb.Task task) {
+        if(task.reminderFrequency==null || "TASK".equals(task.reminderFrequency))
+            return "לפי המשימה · "+frequencyLabel(task);
+        if("DAILY".equals(task.reminderFrequency))return "כל יום";
+        if("WEEKLY".equals(task.reminderFrequency))return "פעם בשבוע";
+        if("MONTHLY".equals(task.reminderFrequency))return "פעם בחודש";
+        return "כל "+task.reminderInterval+" ימים";
     }
 
     private void scheduleSavedReminders() {
