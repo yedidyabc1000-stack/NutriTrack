@@ -19,20 +19,21 @@ public class ReminderReceiver extends BroadcastReceiver {
         AppDb db=new AppDb(context);
         AppDb.Task task=db.getTask(taskId);
         if(task==null || !task.reminder) return;
-        String title=task.title;
-        createChannel(context);
-        Intent open=new Intent(context,MainActivity.class);
-        PendingIntent content=PendingIntent.getActivity(context,(int)(20000+taskId),open,PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification.Builder builder=new Notification.Builder(context)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("תזכורת אישית")
-            .setContentText(title)
-            .setContentIntent(content)
-            .setAutoCancel(true)
-            .setDefaults(Notification.DEFAULT_SOUND|Notification.DEFAULT_VIBRATE);
-        if(Build.VERSION.SDK_INT>=26) builder.setChannelId(CHANNEL);
-        NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
-        manager.notify((int)(30000+taskId),builder.build());
+        if(db.isDue(task,AppDb.day()) && db.status(taskId,AppDb.day())==0) {
+            createChannel(context);
+            Intent open=new Intent(context,MainActivity.class);
+            PendingIntent content=PendingIntent.getActivity(context,(int)(20000+taskId),open,PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification.Builder builder=new Notification.Builder(context)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("תזכורת אישית")
+                .setContentText(task.title)
+                .setContentIntent(content)
+                .setAutoCancel(true)
+                .setDefaults(Notification.DEFAULT_SOUND|Notification.DEFAULT_VIBRATE);
+            if(Build.VERSION.SDK_INT>=26) builder.setChannelId(CHANNEL);
+            NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);
+            manager.notify((int)(30000+taskId),builder.build());
+        }
         schedule(context,task.id,task.title,task.reminderHour,task.reminderMinute);
     }
 
