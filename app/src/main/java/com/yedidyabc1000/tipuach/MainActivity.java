@@ -35,7 +35,9 @@ import java.util.Locale;
 public class MainActivity extends android.app.Activity {
     private AppDb db;
     private LinearLayout root;
-    private LinearLayout body;\n    private ScrollView pageScroll;\n    private String preferredFocusTag;
+    private LinearLayout body;
+    private ScrollView pageScroll;
+    private String preferredFocusTag;
     private String screen = "home";
     private long selectedCategory = -1;
     private String historyDate = AppDb.day();
