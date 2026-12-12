@@ -271,7 +271,7 @@ public class MainActivity extends android.app.Activity {
         if(!disabled) {
             t.setOnFocusChangeListener((v,focused)->{
                 t.setBackgroundDrawable(focused?focusBackground():buttonBackground(color,color));
-                t.setTextColor(focused?Color.WHITE:Color.WHITE); ensureVisible(v);
+                t.setTextColor(focused?(isDark()?Color.WHITE:blue):Color.WHITE); ensureVisible(v);
             });
             t.setOnClickListener(v->{if(action!=null)action.run();});
         }
