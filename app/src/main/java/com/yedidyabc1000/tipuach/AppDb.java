@@ -13,7 +13,7 @@ import java.util.Locale;
 
 public class AppDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "tipuach.db";
-    private static final int DB_VERSION = 2;
+    private static final int DB_VERSION = 3;
 
     public static class Category {
         public long id;
@@ -31,7 +31,7 @@ public class AppDb extends SQLiteOpenHelper {
         public boolean enabled;
         public boolean reminder;
         public int reminderHour;
-        public int reminderMinute;
+        public int reminderMinute;\n        public String reminderFrequency;\n        public int reminderInterval;\n        public String reminderStart;
     }
 
     public AppDb(Context context) {
@@ -40,7 +40,7 @@ public class AppDb extends SQLiteOpenHelper {
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE categories (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, sort_order INTEGER DEFAULT 0, custom INTEGER DEFAULT 0)");
-        db.execSQL("CREATE TABLE tasks (_id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER NOT NULL, title TEXT NOT NULL, frequency TEXT DEFAULT 'DAILY', interval_days INTEGER DEFAULT 1, enabled INTEGER DEFAULT 1, reminder INTEGER DEFAULT 0, reminder_hour INTEGER DEFAULT 8, reminder_minute INTEGER DEFAULT 0, created_on TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE tasks (_id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER NOT NULL, title TEXT NOT NULL, frequency TEXT DEFAULT 'DAILY', interval_days INTEGER DEFAULT 1, enabled INTEGER DEFAULT 1, reminder INTEGER DEFAULT 0, reminder_hour INTEGER DEFAULT 8, reminder_minute INTEGER DEFAULT 0, reminder_frequency TEXT DEFAULT 'TASK', reminder_interval INTEGER DEFAULT 1, reminder_start TEXT, created_on TEXT NOT NULL)");
         db.execSQL("CREATE TABLE logs (task_id INTEGER NOT NULL, day TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, updated_at INTEGER, PRIMARY KEY(task_id, day))");
         db.execSQL("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)");
         seed(db);
@@ -53,6 +53,11 @@ public class AppDb extends SQLiteOpenHelper {
             long id = db.insert("categories", null, category);
             if (id > 0) addSeed(db, id, "אימון / פעילות גופנית", "INTERVAL", 2, day());
             if (id > 0) addSeed(db, id, "מתיחות", "DAILY", 1, day());
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN reminder_frequency TEXT DEFAULT 'TASK'");
+            db.execSQL("ALTER TABLE tasks ADD COLUMN reminder_interval INTEGER DEFAULT 1");
+            db.execSQL("ALTER TABLE tasks ADD COLUMN reminder_start TEXT");
         }
     }
 
@@ -152,7 +157,11 @@ public class AppDb extends SQLiteOpenHelper {
         t.title=c.getString(c.getColumnIndex("title")); t.frequency=c.getString(c.getColumnIndex("frequency"));
         t.intervalDays=c.getInt(c.getColumnIndex("interval_days")); t.enabled=c.getInt(c.getColumnIndex("enabled"))==1;
         t.reminder=c.getInt(c.getColumnIndex("reminder"))==1; t.reminderHour=c.getInt(c.getColumnIndex("reminder_hour"));
-        t.reminderMinute=c.getInt(c.getColumnIndex("reminder_minute")); return t;
+        t.reminderMinute=c.getInt(c.getColumnIndex("reminder_minute"));
+        t.reminderFrequency=c.getString(c.getColumnIndex("reminder_frequency"));
+        t.reminderInterval=c.getInt(c.getColumnIndex("reminder_interval"));
+        t.reminderStart=c.getString(c.getColumnIndex("reminder_start"));
+        return t;
     }
 
     public String categoryName(long id) {
@@ -190,9 +199,9 @@ public class AppDb extends SQLiteOpenHelper {
         ContentValues v=new ContentValues();
         v.put("reminder",enabled?1:0); v.put("reminder_hour",hour); v.put("reminder_minute",minute);
         if (frequency != null) {
-            v.put("frequency",frequency);
-            v.put("interval_days",Math.max(1,interval));
-            v.put("created_on",day());
+            v.put("reminder_frequency",frequency);
+            v.put("reminder_interval",Math.max(1,interval));
+            v.put("reminder_start",day());
         }
         getWritableDatabase().update("tasks",v,"_id=?",new String[]{String.valueOf(task)});
     }
@@ -226,10 +235,26 @@ public class AppDb extends SQLiteOpenHelper {
             Calendar created=Calendar.getInstance(); created.setTime(format.parse(getCreatedOn(t.id)));
             if(target.before(created)) return false;
             if("WEEKLY".equals(t.frequency)) return target.get(Calendar.DAY_OF_WEEK)==created.get(Calendar.DAY_OF_WEEK);
-            if("MONTHLY".equals(t.frequency)) return target.get(Calendar.DAY_OF_MONTH)==created.get(Calendar.DAY_OF_MONTH);
+            if("MONTHLY".equals(t.frequency)) return target.get(Calendar.DAY_OF_MONTH)==Math.min(created.get(Calendar.DAY_OF_MONTH),target.getActualMaximum(Calendar.DAY_OF_MONTH));
             long days=(target.getTimeInMillis()-created.getTimeInMillis())/86400000L;
             return days%Math.max(1,t.intervalDays)==0;
         } catch(Exception e) { return true; }
+    }
+
+    public boolean isReminderDue(Task t,String date) {
+        if(t.reminderFrequency==null || "TASK".equals(t.reminderFrequency)) return isDue(t,date);
+        try {
+            SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
+            String startValue=t.reminderStart==null?getCreatedOn(t.id):t.reminderStart;
+            Calendar target=Calendar.getInstance(); target.setTime(format.parse(date));
+            Calendar start=Calendar.getInstance(); start.setTime(format.parse(startValue));
+            if(target.before(start)) return false;
+            if("DAILY".equals(t.reminderFrequency)) return true;
+            if("WEEKLY".equals(t.reminderFrequency)) return target.get(Calendar.DAY_OF_WEEK)==start.get(Calendar.DAY_OF_WEEK);
+            if("MONTHLY".equals(t.reminderFrequency)) return target.get(Calendar.DAY_OF_MONTH)==Math.min(start.get(Calendar.DAY_OF_MONTH),target.getActualMaximum(Calendar.DAY_OF_MONTH));
+            long days=(target.getTimeInMillis()-start.getTimeInMillis())/86400000L;
+            return days%Math.max(1,t.reminderInterval)==0;
+        } catch(Exception e) { return false; }
     }
 
     private String getCreatedOn(long id) {
