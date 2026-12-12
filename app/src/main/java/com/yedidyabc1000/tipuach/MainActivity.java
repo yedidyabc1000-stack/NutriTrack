@@ -139,11 +139,21 @@ public class MainActivity extends android.app.Activity {
         return g;
     }
 
+    private boolean isInsideScroll(View child) {
+        android.view.ViewParent parent=child.getParent();
+        while(parent!=null) {
+            if(parent==pageScroll) return true;
+            if(parent instanceof View) parent=((View)parent).getParent();
+            else return false;
+        }
+        return false;
+    }
+
     private void ensureVisible(final View view) {
-        if(pageScroll==null) return;
+        if(pageScroll==null || !isInsideScroll(view)) return;
         pageScroll.post(new Runnable() {
             @Override public void run() {
-                if(view.getParent()!=null) {
+                if(isInsideScroll(view)) {
                     android.graphics.Rect rect=new android.graphics.Rect();
                     view.getDrawingRect(rect);
                     pageScroll.offsetDescendantRectToMyCoords(view,rect);
