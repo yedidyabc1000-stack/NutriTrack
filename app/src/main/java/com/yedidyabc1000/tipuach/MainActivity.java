@@ -262,7 +262,6 @@ public class MainActivity extends android.app.Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(5); body.addView(row,lp);
         }
         button("+ הוספת משימה לקטגוריה",()->addTaskDialog(id));
-        button("מחיקת קטגוריה אישית",()->confirmDeleteCategory(id));
         footer("קטגוריות",()->showCategories(),"בית",()->showHome());
         focusFirst();
     }
@@ -364,7 +363,7 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void showHistory() {
-        screen="history"; begin("היסטוריה","סיכומי שבעת הימים האחרונים");
+        screen="history"; begin("היסטוריה","סיכומי 14 הימים האחרונים");
         Calendar c=Calendar.getInstance();
         for(int i=0;i<14;i++) {
             String date=AppDb.day(c); int[] s=db.summary(date); final String selected=date;
@@ -455,7 +454,7 @@ public class MainActivity extends android.app.Activity {
         } catch(Exception e) { toast("לא ניתן ליצור גיבוי: "+e.getMessage()); }
     }
 
-    private String csv(String s) { return "\""+(s==null?"":s.replace("\"","'\"'"))+"\""; }
+    private String csv(String s) { return "\"" + (s==null?"":s.replace("\"","\"\"")) + "\""; }
 
     private int parseInt(String s,int fallback) { try{return Integer.parseInt(s.trim());}catch(Exception e){return fallback;} }
 
