@@ -262,6 +262,7 @@ public class MainActivity extends android.app.Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(5); body.addView(row,lp);
         }
         button("+ הוספת משימה לקטגוריה",()->addTaskDialog(id));
+        if(db.isCustomCategory(id)) button("מחיקת קטגוריה אישית",()->confirmDeleteCategory(id));
         footer("קטגוריות",()->showCategories(),"בית",()->showHome());
         focusFirst();
     }
