@@ -210,7 +210,8 @@ public class MainActivity extends android.app.Activity {
         button("היסטוריה יומית",()->showHistory());
         button("סטטיסטיקות ויעדים",()->showStats());
         button("הגדרות וגיבוי",()->showSettings());
-        smallNote("הנתונים נשמרים במכשיר בלבד.");\n        smallNote("ניווט: חצים או 2/8 · אישור: Enter או 5.");
+        smallNote("הנתונים נשמרים במכשיר בלבד.");
+        smallNote("ניווט: חצים או 2/8 · אישור: Enter או 5.");
         footer("יציאה",()->finish(),"רענון",()->showHome());
         focusFirst();
     }
