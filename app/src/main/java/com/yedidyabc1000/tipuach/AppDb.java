@@ -13,7 +13,7 @@ import java.util.Locale;
 
 public class AppDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "tipuach.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
 
     public static class Category {
         public long id;
@@ -46,11 +46,19 @@ public class AppDb extends SQLiteOpenHelper {
         seed(db);
     }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) {
+            ContentValues category = new ContentValues();
+            category.put("name", "ספורט"); category.put("sort_order", 8); category.put("custom", 0);
+            long id = db.insert("categories", null, category);
+            if (id > 0) addSeed(db, id, "אימון / פעילות גופנית", "INTERVAL", 2, day());
+            if (id > 0) addSeed(db, id, "מתיחות", "DAILY", 1, day());
+        }
+    }
 
     private void seed(SQLiteDatabase db) {
         String today = day();
-        String[] cats = {"היגיינת הפה","פנים ועור","שיער וזקן","היגיינה אישית","תחזוקה תקופתית","קריאה","לימוד אנגלית","לימוד והתפתחות"};
+        String[] cats = {"היגיינת הפה","פנים ועור","שיער וזקן","היגיינה אישית","תחזוקה תקופתית","קריאה","לימוד אנגלית","לימוד והתפתחות","ספורט"};
         long[] ids = new long[cats.length];
         for (int i=0;i<cats.length;i++) {
             ContentValues v=new ContentValues(); v.put("name",cats[i]); v.put("sort_order",i); v.put("custom",0);
@@ -87,7 +95,7 @@ public class AppDb extends SQLiteOpenHelper {
         addSeed(db,ids[6],"תרגול קריאה באנגלית","DAILY",1,today);
         addSeed(db,ids[6],"חזרה על מילים קודמות","DAILY",1,today);
         addSeed(db,ids[7],"לימוד יומי","DAILY",1,today);
-        addSeed(db,ids[7],"חזרה על חומר שנלמד","DAILY",1,today);
+        addSeed(db,ids[7],"חזרה על חומר שנלמד","DAILY",1,today);\n        addSeed(db,ids[8],"אימון / פעילות גופנית","INTERVAL",2,today);\n        addSeed(db,ids[8],"מתיחות","DAILY",1,today);
         putSetting(db,"goal_percent","80");
         putSetting(db,"goal_days","30");
         putSetting(db,"dark_mode","0");
@@ -176,8 +184,19 @@ public class AppDb extends SQLiteOpenHelper {
         getWritableDatabase().insertWithOnConflict("logs",null,v,SQLiteDatabase.CONFLICT_REPLACE);
     }
 
-    public void setReminder(long task,boolean enabled,int hour,int minute) {
-        ContentValues v=new ContentValues(); v.put("reminder",enabled?1:0); v.put("reminder_hour",hour); v.put("reminder_minute",minute);
+    public void setReminder(long task,boolean enabled,int hour,int minute,String frequency,int interval) {
+        ContentValues v=new ContentValues();
+        v.put("reminder",enabled?1:0); v.put("reminder_hour",hour); v.put("reminder_minute",minute);
+        if (frequency != null) {
+            v.put("frequency",frequency);
+            v.put("interval_days",Math.max(1,interval));
+            v.put("created_on",day());
+        }
+        getWritableDatabase().update("tasks",v,"_id=?",new String[]{String.valueOf(task)});
+    }
+
+    public void disableReminder(long task) {
+        ContentValues v=new ContentValues(); v.put("reminder",0);
         getWritableDatabase().update("tasks",v,"_id=?",new String[]{String.valueOf(task)});
     }
 
@@ -200,12 +219,13 @@ public class AppDb extends SQLiteOpenHelper {
     public boolean isDue(Task t,String date) {
         if("DAILY".equals(t.frequency)) return true;
         try {
-            Date target=new SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(date);
-            Date created=new SimpleDateFormat("yyyy-MM-dd",Locale.US).parse(getCreatedOn(t.id));
-            long days=(target.getTime()-created.getTime())/86400000L;
-            if(days<0)return false;
-            if("WEEKLY".equals(t.frequency)) return days%7==0;
-            if("MONTHLY".equals(t.frequency)) return days%30==0;
+            SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
+            Calendar target=Calendar.getInstance(); target.setTime(format.parse(date));
+            Calendar created=Calendar.getInstance(); created.setTime(format.parse(getCreatedOn(t.id)));
+            if(target.before(created)) return false;
+            if("WEEKLY".equals(t.frequency)) return target.get(Calendar.DAY_OF_WEEK)==created.get(Calendar.DAY_OF_WEEK);
+            if("MONTHLY".equals(t.frequency)) return target.get(Calendar.DAY_OF_MONTH)==created.get(Calendar.DAY_OF_MONTH);
+            long days=(target.getTimeInMillis()-created.getTimeInMillis())/86400000L;
             return days%Math.max(1,t.intervalDays)==0;
         } catch(Exception e) { return true; }
     }
