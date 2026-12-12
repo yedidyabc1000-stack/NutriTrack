@@ -24,6 +24,9 @@ android {
             applicationIdSuffix '.debug'
         }
         release {
+            // Temporary CI signing identity for the first personal test build.
+            // Replace with a private keystore before distributing publicly.
+            signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
