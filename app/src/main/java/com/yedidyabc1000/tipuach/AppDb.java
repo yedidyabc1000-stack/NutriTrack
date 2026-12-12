@@ -95,7 +95,9 @@ public class AppDb extends SQLiteOpenHelper {
         addSeed(db,ids[6],"תרגול קריאה באנגלית","DAILY",1,today);
         addSeed(db,ids[6],"חזרה על מילים קודמות","DAILY",1,today);
         addSeed(db,ids[7],"לימוד יומי","DAILY",1,today);
-        addSeed(db,ids[7],"חזרה על חומר שנלמד","DAILY",1,today);\n        addSeed(db,ids[8],"אימון / פעילות גופנית","INTERVAL",2,today);\n        addSeed(db,ids[8],"מתיחות","DAILY",1,today);
+        addSeed(db,ids[7],"חזרה על חומר שנלמד","DAILY",1,today);
+        addSeed(db,ids[8],"אימון / פעילות גופנית","INTERVAL",2,today);
+        addSeed(db,ids[8],"מתיחות","DAILY",1,today);
         putSetting(db,"goal_percent","80");
         putSetting(db,"goal_days","30");
         putSetting(db,"dark_mode","0");
