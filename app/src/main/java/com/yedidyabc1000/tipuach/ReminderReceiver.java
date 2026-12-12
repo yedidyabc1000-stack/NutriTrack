@@ -19,7 +19,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         AppDb db=new AppDb(context);
         AppDb.Task task=db.getTask(taskId);
         if(task==null || !task.reminder) return;
-        if(db.isDue(task,AppDb.day()) && db.status(taskId,AppDb.day())==0) {
+        if(db.isDue(task,AppDb.day()) && db.isReminderDue(task,AppDb.day()) && db.status(taskId,AppDb.day())==0) {
             createChannel(context);
             Intent open=new Intent(context,MainActivity.class);
             PendingIntent content=PendingIntent.getActivity(context,(int)(20000+taskId),open,PendingIntent.FLAG_UPDATE_CURRENT);
@@ -58,7 +58,7 @@ public class ReminderReceiver extends BroadcastReceiver {
             boolean found=false;
             for(int i=0;i<400;i++) {
                 String date=AppDb.day(next);
-                if(db.isDue(task,date) && db.status(taskId,date)==0) {
+                if(db.isDue(task,date) && db.isReminderDue(task,date) && db.status(taskId,date)==0) {
                     found=true;
                     break;
                 }
