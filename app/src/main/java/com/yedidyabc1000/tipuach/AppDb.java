@@ -231,6 +231,11 @@ public class AppDb extends SQLiteOpenHelper {
     }
 
     public boolean isDue(Task t,String date) {
+        return isTaskScheduleDue(t,date) ||
+            (t.reminder && t.reminderFrequency!=null && !"TASK".equals(t.reminderFrequency) && isReminderDue(t,date));
+    }
+
+    private boolean isTaskScheduleDue(Task t,String date) {
         if("DAILY".equals(t.frequency)) return true;
         try {
             SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
@@ -245,7 +250,7 @@ public class AppDb extends SQLiteOpenHelper {
     }
 
     public boolean isReminderDue(Task t,String date) {
-        if(t.reminderFrequency==null || "TASK".equals(t.reminderFrequency)) return isDue(t,date);
+        if(t.reminderFrequency==null || "TASK".equals(t.reminderFrequency)) return isTaskScheduleDue(t,date);
         try {
             SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
             String startValue=t.reminderStart==null?getCreatedOn(t.id):t.reminderStart;
