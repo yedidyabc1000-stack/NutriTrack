@@ -210,7 +210,7 @@ public class MainActivity extends android.app.Activity {
         button("היסטוריה יומית",()->showHistory());
         button("סטטיסטיקות ויעדים",()->showStats());
         button("הגדרות וגיבוי",()->showSettings());
-        smallNote("הנתונים נשמרים במכשיר בלבד.");
+        smallNote("הנתונים נשמרים במכשיר בלבד.");\n        smallNote("ניווט: חצים או 2/8 · אישור: Enter או 5.");
         footer("יציאה",()->finish(),"רענון",()->showHome());
         focusFirst();
     }
@@ -643,7 +643,7 @@ public class MainActivity extends android.app.Activity {
         if(focused instanceof EditText) return super.onKeyDown(keyCode,event);
         if(keyCode==KeyEvent.KEYCODE_2) { moveFocus(View.FOCUS_UP); return true; }
         if(keyCode==KeyEvent.KEYCODE_8) { moveFocus(View.FOCUS_DOWN); return true; }
-        if(keyCode==KeyEvent.KEYCODE_5) {
+        if(keyCode==KeyEvent.KEYCODE_5 || keyCode==KeyEvent.KEYCODE_DPAD_CENTER || keyCode==KeyEvent.KEYCODE_ENTER) {
             if(focused!=null && focused.isClickable()) focused.performClick();
             return true;
         }
