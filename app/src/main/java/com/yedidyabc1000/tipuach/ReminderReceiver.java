@@ -38,16 +38,37 @@ public class ReminderReceiver extends BroadcastReceiver {
     }
 
     public static void schedule(Context context,long taskId,String title,int hour,int minute) {
+        AppDb db=new AppDb(context);
+        AppDb.Task task=db.getTask(taskId);
+        if(task==null || !task.reminder) return;
         try {
             AlarmManager alarm=(AlarmManager)context.getSystemService(Context.ALARM_SERVICE);
             Intent intent=new Intent(context,ReminderReceiver.class);
-            intent.putExtra("task_id",taskId); intent.putExtra("task_title",title);
+            intent.putExtra("task_id",taskId);
+            intent.putExtra("task_title",title);
             PendingIntent pi=PendingIntent.getBroadcast(context,(int)(10000+taskId),intent,PendingIntent.FLAG_UPDATE_CURRENT);
-            Calendar c=Calendar.getInstance();
-            c.set(Calendar.HOUR_OF_DAY,hour); c.set(Calendar.MINUTE,minute); c.set(Calendar.SECOND,0); c.set(Calendar.MILLISECOND,0);
-            if(c.getTimeInMillis()<=System.currentTimeMillis())c.add(Calendar.DAY_OF_YEAR,1);
-            if(Build.VERSION.SDK_INT>=23)alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,c.getTimeInMillis(),pi);
-            else alarm.setExact(AlarmManager.RTC_WAKEUP,c.getTimeInMillis(),pi);
+
+            Calendar next=Calendar.getInstance();
+            next.set(Calendar.HOUR_OF_DAY,hour);
+            next.set(Calendar.MINUTE,minute);
+            next.set(Calendar.SECOND,0);
+            next.set(Calendar.MILLISECOND,0);
+            if(next.getTimeInMillis()<=System.currentTimeMillis()) next.add(Calendar.DAY_OF_YEAR,1);
+
+            boolean found=false;
+            for(int i=0;i<400;i++) {
+                String date=AppDb.day(next);
+                if(db.isDue(task,date) && db.status(taskId,date)==0) {
+                    found=true;
+                    break;
+                }
+                next.add(Calendar.DAY_OF_YEAR,1);
+            }
+            if(!found) return;
+            if(Build.VERSION.SDK_INT>=23)
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next.getTimeInMillis(),pi);
+            else
+                alarm.setExact(AlarmManager.RTC_WAKEUP,next.getTimeInMillis(),pi);
         } catch(Exception ignored) { }
     }
 
