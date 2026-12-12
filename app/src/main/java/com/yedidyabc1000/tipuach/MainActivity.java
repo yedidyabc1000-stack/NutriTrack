@@ -35,7 +35,7 @@ import java.util.Locale;
 public class MainActivity extends android.app.Activity {
     private AppDb db;
     private LinearLayout root;
-    private LinearLayout body;
+    private LinearLayout body;\n    private ScrollView pageScroll;\n    private String preferredFocusTag;
     private String screen = "home";
     private long selectedCategory = -1;
     private String historyDate = AppDb.day();
@@ -87,11 +87,13 @@ public class MainActivity extends android.app.Activity {
         View line=new View(this); line.setBackgroundColor(isDark()?Color.rgb(70,82,94):Color.rgb(218,226,233));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1)); lp.topMargin=dp(3); lp.bottomMargin=dp(5); root.addView(line,lp);
 
-        ScrollView scroll=new ScrollView(this);
-        scroll.setFillViewport(true);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        pageScroll=new ScrollView(this);
+        pageScroll.setFillViewport(true);
+        pageScroll.setFocusable(false);
+        root.addView(pageScroll,new LinearLayout.LayoutParams(-1,0,1));
         body=new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+        body.setFocusable(false);
+        pageScroll.addView(body,new ScrollView.LayoutParams(-1,-2));
     }
 
     private TextView text(String value,int size,boolean bold) {
@@ -108,11 +110,14 @@ public class MainActivity extends android.app.Activity {
         b.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         b.setPadding(dp(12),dp(9),dp(12),dp(9));
         b.setMinHeight(dp(44)); b.setFocusable(true); b.setFocusableInTouchMode(false);
-        b.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(222,230,236)));
+        b.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
         b.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View v,boolean focused) {
-                v.setBackgroundDrawable(buttonBackground(focused?(isDark()?Color.rgb(57,91,119):Color.rgb(222,239,250)):panelColor(),
-                    focused?blue:(isDark()?Color.rgb(70,83,96):Color.rgb(222,230,236))));
+                b.setBackgroundDrawable(focused
+                    ? focusBackground()
+                    : buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+                b.setTextColor(focused?(isDark()?Color.WHITE:blue):mainText());
+                ensureVisible(v);
             }
         });
         b.setOnClickListener(v->{ if(action!=null) action.run(); });
@@ -121,7 +126,29 @@ public class MainActivity extends android.app.Activity {
     }
 
     private GradientDrawable buttonBackground(int color,int stroke) {
-        GradientDrawable g=new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(9)); g.setStroke(dp(1),stroke); return g;
+        GradientDrawable g=new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(11)); g.setStroke(dp(1),stroke); return g;
+    }
+
+    private GradientDrawable focusBackground() {
+        GradientDrawable g=new GradientDrawable();
+        g.setColor(isDark()?Color.rgb(54,78,98):Color.rgb(225,241,252));
+        g.setCornerRadius(dp(11));
+        g.setStroke(dp(3),Color.rgb(34,126,190));
+        return g;
+    }
+
+    private void ensureVisible(final View view) {
+        if(pageScroll==null) return;
+        pageScroll.post(new Runnable() {
+            @Override public void run() {
+                if(view.getParent()!=null) {
+                    android.graphics.Rect rect=new android.graphics.Rect();
+                    view.getDrawingRect(rect);
+                    pageScroll.offsetDescendantRectToMyCoords(view,rect);
+                    pageScroll.requestChildRectangleOnScreen(view,rect,true);
+                }
+            }
+        });
     }
 
     private void label(String value) {
@@ -143,7 +170,12 @@ public class MainActivity extends android.app.Activity {
 
     private TextView footerButton(String value,Runnable action) {
         TextView t=new TextView(this); t.setText(value); t.setTextSize(14); t.setTextColor(Color.WHITE);
-        t.setGravity(Gravity.CENTER); t.setFocusable(true); t.setBackgroundDrawable(buttonBackground(blue,blue));
+        t.setGravity(Gravity.CENTER); t.setFocusable(true); t.setFocusableInTouchMode(false);
+        t.setBackgroundDrawable(buttonBackground(blue,blue));
+        t.setOnFocusChangeListener((v,focused)->{
+            t.setBackgroundDrawable(focused?focusBackground():buttonBackground(blue,blue));
+            t.setTextColor(focused?blue:Color.WHITE); ensureVisible(v);
+        });
         t.setOnClickListener(v->{if(action!=null)action.run();}); return t;
     }
 
@@ -217,34 +249,79 @@ public class MainActivity extends android.app.Activity {
         row.addView(name,new LinearLayout.LayoutParams(0,dp(42),1));
         String statusText=status==1?"✓ בוצע":(status==2?"לא להיום":"סמן בוצע");
         TextView done=compactButton(statusText,status==1?green:blue,()->{
-            if(!readOnly){db.setStatus(task.id,date,status==1?0:1);showToday(date,false);}
+            if(!readOnly){preferredFocusTag="done-"+task.id;db.setStatus(task.id,date,status==1?0:1);showToday(date,false);}
         },readOnly);
+        done.setTag("done-"+task.id);
         row.addView(done,new LinearLayout.LayoutParams(dp(85),dp(40)));
         if(!readOnly) {
             TextView na=compactButton(status==2?"בטל":"לא להיום",muted,()->{
-                db.setStatus(task.id,date,status==2?0:2);showToday(date,false);
+                preferredFocusTag="na-"+task.id;db.setStatus(task.id,date,status==2?0:2);showToday(date,false);
             },false);
+            na.setTag("na-"+task.id);
             LinearLayout.LayoutParams nlp=new LinearLayout.LayoutParams(dp(74),dp(40)); nlp.leftMargin=dp(4); row.addView(na,nlp);
         }
     }
 
     private TextView compactButton(String value,int color,Runnable action,boolean disabled) {
         TextView t=new TextView(this); t.setText(value); t.setTextSize(12); t.setTextColor(Color.WHITE);
-        t.setGravity(Gravity.CENTER); t.setFocusable(!disabled); t.setBackgroundDrawable(buttonBackground(color,color));
-        if(!disabled)t.setOnClickListener(v->action.run()); return t;
+        t.setGravity(Gravity.CENTER); t.setFocusable(!disabled); t.setFocusableInTouchMode(false);
+        t.setBackgroundDrawable(buttonBackground(color,color));
+        if(!disabled) {
+            t.setOnFocusChangeListener((v,focused)->{
+                t.setBackgroundDrawable(focused?focusBackground():buttonBackground(color,color));
+                t.setTextColor(focused?Color.WHITE:Color.WHITE); ensureVisible(v);
+            });
+            t.setOnClickListener(v->{if(action!=null)action.run();});
+        }
+        return t;
     }
 
     private void showCategories() {
-        screen="categories"; begin("קטגוריות","בחר קטגוריה לצפייה ולניהול משימות");
-        for(final AppDb.Category c:db.getCategories()) {
-            int count=db.getTasks(c.id).size();
-            button(c.name+"   ·   "+count+" משימות",()->showCategory(c.id));
+        screen="categories"; begin("קטגוריות","בחר קטגוריה באמצעות החצים ולחצן האישור");
+        ArrayList<AppDb.Category> categories=db.getCategories();
+        for(int i=0;i<categories.size();i+=2) {
+            LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            AppDb.Category first=categories.get(i);
+            row.addView(categoryTile(first),new LinearLayout.LayoutParams(0,dp(105),1));
+            if(i+1<categories.size()) {
+                LinearLayout.LayoutParams spacer=new LinearLayout.LayoutParams(dp(7),1);
+                row.addView(new View(this),spacer);
+                row.addView(categoryTile(categories.get(i+1)),new LinearLayout.LayoutParams(0,dp(105),1));
+            } else row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(7);
+            body.addView(row,lp);
         }
-        label("ניהול");
         button("+ הוספת קטגוריה אישית",()->addCategoryDialog());
-        smallNote("אפשר ליצור קטגוריות כגון קריאה, לימוד, כושר או כל תחום אישי.");
+        smallNote("אפשר להוסיף קטגוריות ומשימות בכל תחום אישי.");
         footer("בית",()->showHome(),"הוספת קטגוריה",()->addCategoryDialog());
         focusFirst();
+    }
+
+    private View categoryTile(final AppDb.Category category) {
+        final LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL); card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(5),dp(4),dp(5),dp(4));
+        card.setFocusable(true); card.setFocusableInTouchMode(false); card.setClickable(true);
+        card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        CategoryIconView icon=new CategoryIconView(this,category.name);
+        LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(dp(43),dp(43));
+        card.addView(icon,ilp);
+        final TextView name=text(category.name,13,true); name.setGravity(Gravity.CENTER);
+        name.setPadding(dp(1),dp(2),dp(1),0);
+        card.addView(name,new LinearLayout.LayoutParams(-1,dp(21)));
+        TextView count=text(db.getTasks(category.id).size()+" משימות",10,false);
+        count.setGravity(Gravity.CENTER); count.setTextColor(secondaryText());
+        card.addView(count,new LinearLayout.LayoutParams(-1,dp(17)));
+        card.setOnFocusChangeListener((v,focused)->{
+            card.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+            name.setTextColor(focused?(isDark()?Color.WHITE:blue):mainText());
+            name.setText((focused?"› ":"")+category.name);
+            ensureVisible(v);
+        });
+        card.setOnClickListener(v->{preferredFocusTag=null;showCategory(category.id);});
+        card.setTag("category-"+category.id);
+        return card;
     }
 
     private void showCategory(long id) {
@@ -315,44 +392,67 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void showReminders() {
-        screen="reminders"; begin("תזכורות","בחר משימה והגדר שעה לקבלת תזכורת יומית");
+        screen="reminders"; begin("תזכורות","מגדירים פעם אחת – והן חוזרות אוטומטית");
         ArrayList<AppDb.Task> tasks=db.getAllTasks();
         for(final AppDb.Task t:tasks) {
-            String time=t.reminder?String.format(Locale.US,"%02d:%02d",t.reminderHour,t.reminderMinute):"כבוי";
-            button(t.title+"   ·   "+time,()->{
+            String details=t.reminder
+                ? String.format(Locale.US,"%02d:%02d",t.reminderHour,t.reminderMinute)+"  ·  "+frequencyLabel(t)
+                : "כבוי";
+            button(t.title+"\n"+details,()->{
                 if(t.reminder) {
-                    new AlertDialog.Builder(this).setTitle(t.title).setItems(new String[]{"שינוי שעה","כיבוי תזכורת"},(d,w)->{
-                        if(w==0)pickReminderTime(t); else {db.setReminder(t.id,false,t.reminderHour,t.reminderMinute);cancelReminder(t.id);showReminders();}
-                    }).setNegativeButton("סגירה",null).show();
+                    new AlertDialog.Builder(this).setTitle(t.title)
+                        .setItems(new String[]{"שינוי שעה ותדירות","כיבוי תזכורת"},(d,w)->{
+                            if(w==0) pickReminderTime(t);
+                            else {db.disableReminder(t.id);cancelReminder(t.id);showReminders();}
+                        }).setNegativeButton("סגירה",null).show();
                 } else pickReminderTime(t);
             });
         }
-        smallNote("התזכורות נשמרות גם לאחר סגירת האפליקציה. אפשר להגדיר שעות שונות לכל משימה.");
+        smallNote("התזכורת תחזור אוטומטית לפי התדירות שנבחרה, גם אחרי הפעלה מחדש של המכשיר.");
         footer("בית",()->showHome(),"רענון",()->showReminders());
         focusFirst();
     }
 
     private void pickReminderTime(final AppDb.Task task) {
-        TimePickerDialog picker=new TimePickerDialog(this,(view,hour,minute)->{
-            db.setReminder(task.id,true,hour,minute); scheduleReminder(task.id,task.title,hour,minute); showReminders();
-        },task.reminderHour,task.reminderMinute,true);
-        picker.setTitle("שעת תזכורת"); picker.show();
+        TimePickerDialog picker=new TimePickerDialog(this,(view,hour,minute)->chooseReminderFrequency(task,hour,minute),
+            task.reminderHour,task.reminderMinute,true);
+        picker.setTitle("שעת התזכורת"); picker.show();
+    }
+
+    private void chooseReminderFrequency(final AppDb.Task task,final int hour,final int minute) {
+        final String[] labels={"כל יום","פעם בשבוע","פעם בחודש","כל יומיים","כל 3 ימים","כל 7 ימים","כל 14 ימים"};
+        final String[] codes={"DAILY","WEEKLY","MONTHLY","INTERVAL","INTERVAL","INTERVAL","INTERVAL"};
+        final int[] intervals={1,7,30,2,3,7,14};
+        final int[] selected={frequencyIndex(task)};
+        new AlertDialog.Builder(this).setTitle("כל כמה זמן להזכיר?")
+            .setSingleChoiceItems(labels,selected[0],(dialog,which)->selected[0]=which)
+            .setPositiveButton("שמירה",(dialog,which)->{
+                int choice=selected[0];
+                db.setReminder(task.id,true,hour,minute,codes[choice],intervals[choice]);
+                AppDb.Task updated=db.getTask(task.id);
+                scheduleReminder(updated.id,updated.title,updated.reminderHour,updated.reminderMinute);
+                showReminders();
+            }).setNegativeButton("ביטול",null).show();
+    }
+
+    private int frequencyIndex(AppDb.Task task) {
+        if("DAILY".equals(task.frequency))return 0;
+        if("WEEKLY".equals(task.frequency))return 1;
+        if("MONTHLY".equals(task.frequency))return 2;
+        if(task.intervalDays==2)return 3;
+        if(task.intervalDays==3)return 4;
+        if(task.intervalDays==7)return 5;
+        if(task.intervalDays==14)return 6;
+        return 0;
     }
 
     private void scheduleSavedReminders() {
-        for(AppDb.Task t:db.getReminderTasks()) scheduleReminder(t.id,t.title,t.reminderHour,t.reminderMinute);
+        for(AppDb.Task t:db.getReminderTasks())
+            ReminderReceiver.schedule(this,t.id,t.title,t.reminderHour,t.reminderMinute);
     }
 
     private void scheduleReminder(long taskId,String title,int hour,int minute) {
-        try {
-            android.app.AlarmManager alarm=(android.app.AlarmManager)getSystemService(Context.ALARM_SERVICE);
-            Intent intent=new Intent(this,ReminderReceiver.class); intent.putExtra("task_id",taskId); intent.putExtra("task_title",title);
-            android.app.PendingIntent pi=android.app.PendingIntent.getBroadcast(this,(int)(10000+taskId),intent,android.app.PendingIntent.FLAG_UPDATE_CURRENT);
-            Calendar c=Calendar.getInstance(); c.set(Calendar.HOUR_OF_DAY,hour); c.set(Calendar.MINUTE,minute); c.set(Calendar.SECOND,0); c.set(Calendar.MILLISECOND,0);
-            if(c.getTimeInMillis()<=System.currentTimeMillis())c.add(Calendar.DAY_OF_YEAR,1);
-            if(Build.VERSION.SDK_INT>=23)alarm.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP,c.getTimeInMillis(),pi);
-            else alarm.setExact(android.app.AlarmManager.RTC_WAKEUP,c.getTimeInMillis(),pi);
-        } catch(Exception e) { }
+        ReminderReceiver.schedule(this,taskId,title,hour,minute);
     }
 
     private void cancelReminder(long taskId) {
@@ -464,15 +564,45 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void focusFirst() {
-        if(body!=null && body.getChildCount()>0) {
-            for(int i=0;i<body.getChildCount();i++) {
-                View v=body.getChildAt(i); if(v.isFocusable() && v.getVisibility()==View.VISIBLE){v.requestFocus();return;}
-                if(v instanceof LinearLayout) {
-                    LinearLayout l=(LinearLayout)v;
-                    for(int j=0;j<l.getChildCount();j++){View child=l.getChildAt(j);if(child.isFocusable()){child.requestFocus();return;}}
-                }
+        if(body==null) return;
+        if(preferredFocusTag!=null) {
+            View preferred=findByTag(body,preferredFocusTag);
+            preferredFocusTag=null;
+            if(preferred!=null) { preferred.requestFocus(); return; }
+        }
+        View first=findFirstFocusable(body);
+        if(first!=null) first.requestFocus();
+    }
+
+    private View findByTag(View view,String tag) {
+        if(tag.equals(view.getTag())) return view;
+        if(view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group=(android.view.ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++) {
+                View found=findByTag(group.getChildAt(i),tag);
+                if(found!=null)return found;
             }
         }
+        return null;
+    }
+
+    private View findFirstFocusable(View view) {
+        if(view!=body && view.isFocusable() && view.getVisibility()==View.VISIBLE) return view;
+        if(view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group=(android.view.ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++) {
+                View found=findFirstFocusable(group.getChildAt(i));
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+
+    private void moveFocus(int direction) {
+        View current=getCurrentFocus();
+        if(current==null) { focusFirst(); return; }
+        View next=current.focusSearch(direction);
+        if(next!=null && next.isFocusable()) next.requestFocus();
     }
 
     private void toast(String value) { Toast.makeText(this,value,Toast.LENGTH_LONG).show(); }
@@ -487,6 +617,14 @@ public class MainActivity extends android.app.Activity {
     @Override public boolean onKeyDown(int keyCode,KeyEvent event) {
         if(keyCode==KeyEvent.KEYCODE_SOFT_LEFT) { showHome(); return true; }
         if(keyCode==KeyEvent.KEYCODE_SOFT_RIGHT) { onBackPressed(); return true; }
+        View focused=getCurrentFocus();
+        if(focused instanceof EditText) return super.onKeyDown(keyCode,event);
+        if(keyCode==KeyEvent.KEYCODE_2) { moveFocus(View.FOCUS_UP); return true; }
+        if(keyCode==KeyEvent.KEYCODE_8) { moveFocus(View.FOCUS_DOWN); return true; }
+        if(keyCode==KeyEvent.KEYCODE_5) {
+            if(focused!=null && focused.isClickable()) focused.performClick();
+            return true;
+        }
         return super.onKeyDown(keyCode,event);
     }
 }
