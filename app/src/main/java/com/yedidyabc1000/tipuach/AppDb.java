@@ -219,6 +219,11 @@ public class AppDb extends SQLiteOpenHelper {
         ArrayList<Task> out=new ArrayList<Task>(); for(Task t:getAllTasks()) if(isDue(t,date))out.add(t); return out;
     }
 
+    public boolean isCustomCategory(long id) {
+        Cursor c=getReadableDatabase().query("categories",new String[]{"custom"},"_id=?",new String[]{String.valueOf(id)},null,null,null);
+        try { return c.moveToFirst() && c.getInt(0)==1; } finally { c.close(); }
+    }
+
     public void deleteCategory(long id) {
         SQLiteDatabase db=getWritableDatabase(); Cursor c=db.query("tasks",new String[]{"_id"},"category_id=?",new String[]{String.valueOf(id)},null,null,null);
         ArrayList<Long> ids=new ArrayList<Long>(); try { while(c.moveToNext()) ids.add(c.getLong(0)); } finally { c.close(); }
