@@ -51,6 +51,8 @@ public class MainActivity extends android.app.Activity {
     private int pendingTodayScrollY=-1;
     private final Set<String> shownWindowTasks=new HashSet<String>();
     private boolean windowDialogShowing=false;
+    private long reminderReturnCategoryId=-1;
+    private int reminderReturnDomain=-1;
 
     private static class DraftExercise {
         AppDb.Exercise exercise; double weight; int sets; int reps;
@@ -269,16 +271,10 @@ public class MainActivity extends android.app.Activity {
         label("ההתקדמות לפי תחום");
         addDomainProgressRings(domains);
         addWeeklyProgress();
-        label("קיצורי דרך");
-        button("המשימות שלי · דוח יומי",()->showToday(AppDb.day(),false));
-        button("סיכום היום",()->showDailySummary());
-        button("תזונה וכושר",()->showHealthHome());
-        button("קטגוריות ומשימות",()->showCategories());
-        button("תזכורות",()->showReminders());
-        button("היסטוריה יומית",()->showHistory());
+        label("אפשרויות נוספות");
         button("סטטיסטיקות ויעדים",()->showStats());
         button("הגדרות וגיבוי",()->showSettings());
-        smallNote("הנתונים נשמרים במכשיר בלבד.");
+        smallNote("בחר אחד ממעגלי התחומים כדי לפתוח את המשימות או את מעקב התזונה.");
         smallNote("ניווט: חצים או 2/8 · אישור: Enter או 5.");
         footer("יציאה",()->finish(),"רענון",()->showHome());
         focusFirst();
@@ -334,11 +330,22 @@ public class MainActivity extends android.app.Activity {
             LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2); rowLp.bottomMargin=dp(3);
             body.addView(row,rowLp);
             for(int index:indexes) {
+                final int domain=index;
                 LinearLayout cell=new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setGravity(Gravity.CENTER); cell.setPadding(dp(3),dp(2),dp(3),dp(2));
+                cell.setFocusable(true); cell.setFocusableInTouchMode(false); cell.setClickable(true);
                 cell.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(230,236,243)));
                 CircleProgressView ring=new CircleProgressView(this,values[index],domainName(index),domainColor(index));
                 cell.addView(ring,new LinearLayout.LayoutParams(dp(76),dp(76)));
+                cell.setOnFocusChangeListener((v,focused)->{
+                    cell.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(230,236,243)));
+                    ensureVisible(v);
+                });
+                cell.setOnClickListener(v->{
+                    if(domain==3) showHealthHome();
+                    else showDomainTasks(domain);
+                });
+                cell.setTag("domain-"+index);
                 row.addView(cell,new LinearLayout.LayoutParams(0,dp(84),1));
                 if(index==0) row.addView(new View(this),new LinearLayout.LayoutParams(dp(7),1));
             }
@@ -368,6 +375,84 @@ public class MainActivity extends android.app.Activity {
             row.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
             day.add(Calendar.DAY_OF_YEAR,1);
         }
+    }
+
+    private void showDomainTasks(final int domain) {
+        screen="domainTasks";
+        String title=domainName(domain);
+        begin(title,"משימות להיום · בחר פעולה באמצעות המקשים");
+        int done=0,total=0;
+        ArrayList<AppDb.Category> categories=db.getCategories();
+        for(AppDb.Category category:categories) {
+            if(domainForCategory(category.name)!=domain) continue;
+            ArrayList<AppDb.Task> tasks=db.getTasks(category.id);
+            ArrayList<AppDb.Task> due=new ArrayList<AppDb.Task>();
+            for(AppDb.Task task:tasks) if(db.isDue(task,AppDb.day())) due.add(task);
+            label(category.name);
+            if(due.size()==0) smallNote("אין משימות מתוכננות להיום.");
+            for(AppDb.Task task:due) {
+                int status=db.status(task.id,AppDb.day());
+                if(status==1) done++;
+                total++;
+                addDomainTaskRow(task,status,domain,AppDb.day());
+            }
+            LinearLayout actions=new LinearLayout(this);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            TextView add=compactButton("+ משימה",domainColor(domain),()->addTaskDialog(category.id),false);
+            actions.addView(add,new LinearLayout.LayoutParams(0,dp(38),1));
+            LinearLayout.LayoutParams remLp=new LinearLayout.LayoutParams(0,dp(38),1);
+            remLp.leftMargin=dp(5);
+            TextView reminders=compactButton("תזכורות",blue,()->showCategoryReminders(category.id,domain),false);
+            actions.addView(reminders,remLp);
+            LinearLayout.LayoutParams actionsLp=new LinearLayout.LayoutParams(-1,-2);
+            actionsLp.bottomMargin=dp(10);
+            body.addView(actions,actionsLp);
+        }
+        if(total==0) smallNote("עדיין אין משימות מתוכננות להיום בתחום הזה. אפשר להוסיף משימות לקטגוריות למטה.");
+        TextView summary=text(done+" מתוך "+total+" משימות הושלמו",14,true);
+        summary.setGravity(Gravity.CENTER); summary.setTextColor(domainColor(domain));
+        body.addView(summary,new LinearLayout.LayoutParams(-1,dp(30)));
+        footer("בית",()->showHome(),"רענון",()->showDomainTasks(domain));
+        focusFirst();
+    }
+
+    private void addDomainTaskRow(final AppDb.Task task,int status,final int domain,final String date) {
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(7),dp(4),dp(7),dp(5));
+        card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
+        cardLp.bottomMargin=dp(6); body.addView(card,cardLp);
+        String window=task.windowStart!=null && task.windowEnd!=null?" · "+task.windowStart+"–"+task.windowEnd:"";
+        TextView title=text(task.title+window,14,true);
+        title.setPadding(dp(3),dp(2),dp(3),dp(4));
+        card.addView(title,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout statusRow=new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView done=compactButton(status==1?"✓ בוצע":"סמן בוצע",status==1?green:domainColor(domain),()->{
+            db.setStatus(task.id,date,status==1?0:1);
+            showDomainTasks(domain);
+        },false);
+        statusRow.addView(done,new LinearLayout.LayoutParams(0,dp(36),1));
+        LinearLayout.LayoutParams naLp=new LinearLayout.LayoutParams(0,dp(36),1);
+        naLp.leftMargin=dp(5);
+        TextView na=compactButton(status==2?"בטל דילוג":"לא להיום",muted,()->{
+            db.setStatus(task.id,date,status==2?0:2);
+            showDomainTasks(domain);
+        },false);
+        statusRow.addView(na,naLp);
+        card.addView(statusRow);
+        LinearLayout editRow=new LinearLayout(this);
+        editRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView time=compactButton("טווח שעות",blue,()->editTaskWindowDialog(task),false);
+        editRow.addView(time,new LinearLayout.LayoutParams(0,dp(32),1));
+        LinearLayout.LayoutParams reminderLp=new LinearLayout.LayoutParams(0,dp(32),1);
+        reminderLp.leftMargin=dp(5);
+        TextView reminder=compactButton("תזכורת",domainColor(domain),()->showCategoryReminders(task.categoryId,domain),false);
+        editRow.addView(reminder,reminderLp);
+        LinearLayout.LayoutParams editLp=new LinearLayout.LayoutParams(-1,-2);
+        editLp.topMargin=dp(4);
+        card.addView(editRow,editLp);
     }
 
     private void addProgress(int percent) {
@@ -1035,69 +1120,134 @@ public class MainActivity extends android.app.Activity {
             }).setNegativeButton("ביטול",null).show();
     }
 
+    private EditText addWindowTimeField(LinearLayout box,String title,String initial) {
+        TextView caption=text(title+" · הזן HHMM",12,true);
+        caption.setTextColor(secondaryText());
+        box.addView(caption,new LinearLayout.LayoutParams(-1,dp(22)));
+        EditText field=new EditText(this);
+        field.setSingleLine(true);
+        field.setTextSize(17);
+        field.setTextColor(mainText());
+        field.setHint("למשל 0830");
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
+        field.setText(initial);
+        field.setSelectAllOnFocus(true);
+        field.setGravity(Gravity.CENTER);
+        field.setPadding(dp(8),dp(3),dp(8),dp(3));
+        field.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        field.setOnFocusChangeListener((v,focused)->{
+            field.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+            ensureVisible(v);
+            if(focused) field.selectAll();
+        });
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(43));
+        lp.bottomMargin=dp(6); box.addView(field,lp);
+        return field;
+    }
+
+    private String compactTime(String value,String fallback) {
+        if(value==null || value.trim().length()==0) return fallback;
+        return value.replace(":","").trim();
+    }
+
+    private String readWindowTime(EditText field) {
+        String raw=field.getText().toString().trim().replaceAll("[^0-9]","");
+        if(raw.length()==0 || raw.length()>4) return null;
+        if(raw.length()==1 || raw.length()==2) raw=String.format(Locale.US,"%02d00",parseInt(raw,-1));
+        else if(raw.length()==3) raw="0"+raw;
+        if(raw.length()!=4) return null;
+        int hour=parseInt(raw.substring(0,2),-1);
+        int minute=parseInt(raw.substring(2,4),-1);
+        if(hour<0 || hour>23 || minute<0 || minute>59) return null;
+        return String.format(Locale.US,"%02d:%02d",hour,minute);
+    }
+
+    private String windowFieldValue(String value,String fallback) {
+        String compact=compactTime(value,fallback);
+        if(compact.length()==4) return compact;
+        if(compact.length()==3) return "0"+compact;
+        if(compact.length()==1) return "0"+compact+"00";
+        if(compact.length()==2) return compact+"00";
+        return fallback;
+    }
+
+    private void addWindowEnabledHint(LinearLayout box,CheckBox enabled) {
+        enabled.setText("להציג חלונית בזמן מוגדר");
+        enabled.setTextColor(mainText());
+        box.addView(enabled);
+        TextView hint=text("לדוגמה: 0830 פירושו 08:30. אפשר להזין גם שעה בלבד, למשל 8.",11,false);
+        hint.setTextColor(secondaryText());
+        box.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+    }
+
     private void addTaskDialog(final long catId) {
-        LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(12),dp(4),dp(12),0);
-        final EditText name=new EditText(this); name.setSingleLine(true); name.setHint("שם המשימה"); box.addView(name);
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12),dp(4),dp(12),0);
+        final EditText name=new EditText(this);
+        name.setSingleLine(true); name.setHint("שם המשימה"); box.addView(name);
         final Spinner freq=new Spinner(this);
         String[] options={"כל יום","כל שבוע","כל חודש","כל יומיים","כל 3 ימים","כל 7 ימים","כל 14 ימים"};
-        freq.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,options)); box.addView(freq);
-        final CheckBox windowEnabled=new CheckBox(this); windowEnabled.setText("להציג חלונית בזמן מוגדר");
-        windowEnabled.setTextColor(mainText()); box.addView(windowEnabled);
-        final int[] start={8,0}; final int[] end={10,0};
-        box.addView(timePickerButton("תחילת הטווח",start)); box.addView(timePickerButton("סיום הטווח",end));
-        new AlertDialog.Builder(this).setTitle("משימה חדשה").setView(box)
-            .setPositiveButton("שמירה",(d,w)->{
-                String n=name.getText().toString().trim(); if(n.length()==0){toast("יש להזין שם למשימה");return;}
-                int p=freq.getSelectedItemPosition(); String code="DAILY"; int interval=1;
-                if(p==1){code="WEEKLY";interval=7;} else if(p==2){code="MONTHLY";interval=30;}
-                else if(p==3){code="INTERVAL";interval=2;} else if(p==4){code="INTERVAL";interval=3;}
-                else if(p==5){code="INTERVAL";interval=7;} else if(p==6){code="INTERVAL";interval=14;}
-                long id=db.addTask(catId,n,code,interval);
-                if(id>0 && windowEnabled.isChecked()) db.setTaskWindow(id,formatTime(start),formatTime(end));
-                showCategory(catId);
-            }).setNegativeButton("ביטול",null).show();
+        freq.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,options));
+        box.addView(freq);
+        final CheckBox windowEnabled=new CheckBox(this);
+        addWindowEnabledHint(box,windowEnabled);
+        final EditText start=addWindowTimeField(box,"תחילת הטווח","0800");
+        final EditText end=addWindowTimeField(box,"סיום הטווח","1000");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("משימה חדשה").setView(box)
+            .setPositiveButton("שמירה",null).setNegativeButton("ביטול",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String n=name.getText().toString().trim();
+            if(n.length()==0){toast("יש להזין שם למשימה");return;}
+            String windowStart=null,windowEnd=null;
+            if(windowEnabled.isChecked()) {
+                windowStart=readWindowTime(start); windowEnd=readWindowTime(end);
+                if(windowStart==null || windowEnd==null) {toast("הזמן אינו תקין. הזן שעה ודקות בפורמט HHMM.");return;}
+                if(windowStart.equals(windowEnd)) {toast("שעת ההתחלה ושעת הסיום חייבות להיות שונות.");return;}
+            }
+            int p=freq.getSelectedItemPosition(); String code="DAILY"; int interval=1;
+            if(p==1){code="WEEKLY";interval=7;} else if(p==2){code="MONTHLY";interval=30;}
+            else if(p==3){code="INTERVAL";interval=2;} else if(p==4){code="INTERVAL";interval=3;}
+            else if(p==5){code="INTERVAL";interval=7;} else if(p==6){code="INTERVAL";interval=14;}
+            long id=db.addTask(catId,n,code,interval);
+            if(id>0 && windowStart!=null) db.setTaskWindow(id,windowStart,windowEnd);
+            dialog.dismiss();
+            showDomainOrCategoryAfterEdit(catId);
+        }));
+        dialog.show();
     }
 
-    private TextView timePickerButton(String title,final int[] value) {
-        final TextView item=text(title+": "+formatTime(value),14,true);
-        item.setTextColor(blue); item.setFocusable(true); item.setFocusableInTouchMode(false);
-        item.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
-        item.setPadding(dp(9),dp(8),dp(9),dp(8));
-        item.setOnFocusChangeListener((v,focused)->{
-            item.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
-            ensureVisible(v);
-        });
-        item.setOnClickListener(v->{
-            TimePickerDialog picker=new TimePickerDialog(this,(view,hour,minute)->{
-                value[0]=hour; value[1]=minute; item.setText(title+": "+formatTime(value));
-            },value[0],value[1],true);
-            picker.setTitle(title); picker.show();
-        });
-        return item;
-    }
-
-    private String formatTime(int[] value) { return String.format(Locale.US,"%02d:%02d",value[0],value[1]); }
-
-    private int[] parseTime(String value,int defaultHour,int defaultMinute) {
-        try {
-            String[] p=value.split(":");
-            return new int[]{Math.max(0,Math.min(23,Integer.parseInt(p[0]))),Math.max(0,Math.min(59,Integer.parseInt(p[1])))};
-        } catch(Exception e) { return new int[]{defaultHour,defaultMinute}; }
+    private void showDomainOrCategoryAfterEdit(long categoryId) {
+        if("domainTasks".equals(screen)) showDomainTasks(domainForCategory(db.categoryName(categoryId)));
+        else showCategory(categoryId);
     }
 
     private void editTaskWindowDialog(final AppDb.Task task) {
-        LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(12),dp(4),dp(12),0);
-        final CheckBox enabled=new CheckBox(this); enabled.setText("להציג חלונית בטווח הזה");
-        enabled.setTextColor(mainText()); enabled.setChecked(task.windowStart!=null && task.windowEnd!=null); box.addView(enabled);
-        final int[] start=parseTime(task.windowStart==null?"08:00":task.windowStart,8,0);
-        final int[] end=parseTime(task.windowEnd==null?"10:00":task.windowEnd,10,0);
-        box.addView(timePickerButton("תחילת הטווח",start)); box.addView(timePickerButton("סיום הטווח",end));
-        new AlertDialog.Builder(this).setTitle("טווח שעות · "+task.title).setView(box)
-            .setPositiveButton("שמירה",(d,w)->{
-                if(enabled.isChecked()) db.setTaskWindow(task.id,formatTime(start),formatTime(end));
-                else db.setTaskWindow(task.id,null,null);
-                showCategory(task.categoryId);
-            }).setNegativeButton("ביטול",null).show();
+        final boolean returnToDomain="domainTasks".equals(screen);
+        final int returnDomain=domainForCategory(db.categoryName(task.categoryId));
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12),dp(4),dp(12),0);
+        final CheckBox enabled=new CheckBox(this);
+        addWindowEnabledHint(box,enabled);
+        enabled.setChecked(task.windowStart!=null && task.windowEnd!=null);
+        final EditText start=addWindowTimeField(box,"תחילת הטווח",windowFieldValue(task.windowStart,"0800"));
+        final EditText end=addWindowTimeField(box,"סיום הטווח",windowFieldValue(task.windowEnd,"1000"));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("טווח שעות · "+task.title)
+            .setView(box).setPositiveButton("שמירה",null).setNegativeButton("ביטול",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(enabled.isChecked()) {
+                String windowStart=readWindowTime(start),windowEnd=readWindowTime(end);
+                if(windowStart==null || windowEnd==null) {toast("הזמן אינו תקין. הזן שעה ודקות בפורמט HHMM.");return;}
+                if(windowStart.equals(windowEnd)) {toast("שעת ההתחלה ושעת הסיום חייבות להיות שונות.");return;}
+                db.setTaskWindow(task.id,windowStart,windowEnd);
+            } else db.setTaskWindow(task.id,null,null);
+            dialog.dismiss();
+            if(returnToDomain) showDomainTasks(returnDomain);
+            else showCategory(task.categoryId);
+        }));
+        dialog.show();
     }
 
     private void confirmDeleteTask(final long taskId,final long catId) {
@@ -1163,6 +1313,36 @@ public class MainActivity extends android.app.Activity {
             pageScroll.postDelayed(()->checkTaskWindows(),350);
     }
 
+    private void showCategoryReminders(final long categoryId,final int domain) {
+        screen="categoryReminders";
+        reminderReturnCategoryId=categoryId;
+        reminderReturnDomain=domain;
+        begin("תזכורות · "+db.categoryName(categoryId),"תזכורות למשימות בקטגוריה זו בלבד");
+        ArrayList<AppDb.Task> tasks=db.getTasks(categoryId);
+        if(tasks.size()==0) smallNote("אין עדיין משימות בקטגוריה זו.");
+        for(final AppDb.Task task:tasks) {
+            String details=task.reminder
+                ? String.format(Locale.US,"%02d:%02d",task.reminderHour,task.reminderMinute)+" · "+reminderFrequencyLabel(task)
+                : "כבוי · לחץ להגדרה";
+            button(task.title+"\n"+details,()->{
+                if(task.reminder) {
+                    new AlertDialog.Builder(this).setTitle(task.title)
+                        .setItems(new String[]{"שינוי שעה ותדירות","כיבוי תזכורת"},(d,w)->{
+                            if(w==0) pickReminderTime(task);
+                            else {
+                                db.disableReminder(task.id);
+                                cancelReminder(task.id);
+                                showCategoryReminders(categoryId,domain);
+                            }
+                        }).setNegativeButton("סגירה",null).show();
+                } else pickReminderTime(task);
+            });
+        }
+        smallNote("התזכורות יופעלו בשעות שהוגדרו וישוחזרו גם לאחר הפעלה מחדש.");
+        footer("חזרה למשימות",()->showDomainTasks(domain),"בית",()->showHome());
+        focusFirst();
+    }
+
     private void showReminders() {
         screen="reminders"; begin("תזכורות","מגדירים פעם אחת – והן חוזרות אוטומטית");
         ArrayList<AppDb.Task> tasks=db.getAllTasks();
@@ -1203,7 +1383,8 @@ public class MainActivity extends android.app.Activity {
                 db.setReminder(task.id,true,hour,minute,codes[choice],intervals[choice]);
                 AppDb.Task updated=db.getTask(task.id);
                 scheduleReminder(updated.id,updated.title,updated.reminderHour,updated.reminderMinute);
-                showReminders();
+                if(reminderReturnCategoryId>=0) showCategoryReminders(reminderReturnCategoryId,reminderReturnDomain);
+                else showReminders();
             }).setNegativeButton("ביטול",null).show();
     }
 
@@ -1415,6 +1596,8 @@ public class MainActivity extends android.app.Activity {
     @Override public void onBackPressed() {
         if(mandatoryProfile){toast("יש להשלים את הפרופיל כדי להמשיך.");return;}
         if("category".equals(screen)){showCategories();return;}
+        if("domainTasks".equals(screen)){showHome();return;}
+        if("categoryReminders".equals(screen)){showDomainTasks(reminderReturnDomain<0?0:reminderReturnDomain);return;}
         if("historyDetail".equals(screen)){showHistory();return;}
         if("healthHome".equals(screen)||"nutritionDiary".equals(screen)||"workoutHistory".equals(screen)||"profile".equals(screen)){showHealthHome();return;}
         if("foodPicker".equals(screen)){showNutritionDiary();return;}
