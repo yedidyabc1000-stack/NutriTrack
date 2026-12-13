@@ -286,18 +286,53 @@ public class MainActivity extends android.app.Activity {
         date.setPadding(0,0,0,0);
         body.addView(date,new LinearLayout.LayoutParams(-1,dp(15)));
         TextView count=text(overall+"% · "+s[0]+"/"+s[1]+" משימות הושלמו",12,true);
-        count.setTextColor(secondaryText()); count.setGravity(Gravity.CENTER);
+        count.setTextColor(isDark()?Color.rgb(177,190,255):Color.rgb(82,91,180));
+        count.setGravity(Gravity.CENTER);
         count.setPadding(0,0,0,0);
         body.addView(count,new LinearLayout.LayoutParams(-1,dp(17)));
+        addHomeProgressRibbon(domains);
         addHomeDomainGrid(domains);
         focusFirst();
         if(pageScroll!=null) pageScroll.postDelayed(()->checkTaskWindows(),220);
     }
 
+    private void addHomeProgressRibbon(int[] values) {
+        LinearLayout ribbon=new LinearLayout(this);
+        ribbon.setOrientation(LinearLayout.HORIZONTAL);
+        ribbon.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams ribbonLp=new LinearLayout.LayoutParams(-1,dp(6));
+        ribbonLp.topMargin=dp(2);
+        ribbonLp.bottomMargin=dp(4);
+        body.addView(ribbon,ribbonLp);
+        for(int i=0;i<4;i++) {
+            int tint=domainColor(i);
+            int soft=blendColor(bgColor(),tint,isDark()?0.28:0.18);
+            LinearLayout track=new LinearLayout(this);
+            track.setOrientation(LinearLayout.HORIZONTAL);
+            GradientDrawable trackDrawable=new GradientDrawable();
+            trackDrawable.setColor(soft);
+            trackDrawable.setCornerRadius(dp(4));
+            track.setBackgroundDrawable(trackDrawable);
+            float fill=Math.max(0,Math.min(100,values[i]));
+            View progress=new View(this);
+            GradientDrawable progressDrawable=new GradientDrawable();
+            progressDrawable.setColor(tint);
+            progressDrawable.setCornerRadius(dp(4));
+            progress.setBackgroundDrawable(progressDrawable);
+            track.addView(progress,new LinearLayout.LayoutParams(0,-1,fill));
+            View rest=new View(this);
+            track.addView(rest,new LinearLayout.LayoutParams(0,-1,100f-fill));
+            LinearLayout.LayoutParams cellLp=new LinearLayout.LayoutParams(0,-1,1);
+            if(i>0) cellLp.leftMargin=dp(3);
+            if(i<3) cellLp.rightMargin=dp(3);
+            ribbon.addView(track,cellLp);
+        }
+    }
+
     private void addHomeDomainGrid(int[] values) {
         float density=getResources().getDisplayMetrics().density;
         int screenHeightDp=(int)(getResources().getDisplayMetrics().heightPixels/density);
-        int gridHeightDp=Math.max(100,Math.min(260,screenHeightDp-160));
+        int gridHeightDp=Math.max(100,Math.min(250,screenHeightDp-172));
         int rowHeightDp=gridHeightDp/2;
         int ringSizeDp=Math.max(42,Math.min(72,rowHeightDp-12));
         LinearLayout grid=new LinearLayout(this);
