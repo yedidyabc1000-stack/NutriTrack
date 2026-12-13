@@ -265,7 +265,7 @@ public class MainActivity extends android.app.Activity {
         }
         body.addView(activity,new LinearLayout.LayoutParams(-1,dp(44)));
         smallNote("ההוצאה הקלורית היא אומדן לפי גיל, גובה, משקל ורמת פעילות. היא אינה מדידה רפואית.");
-        smallNote("היקף המותניים נשמר כנתון נוסף למדד הרכב הגוף; הוא אינו משמש לחישוב קלוריות.");
+        smallNote("מדד המותניים הוא שלב סינון נפרד לפי מדריך הצי; הוא אינו אחוז שומן ואינו משמש לחישוב הקלוריות.");
         button(firstTime?"שמירת הפרופיל והמשך":"שמירת שינויים",()->{
             int a=parseInt(age.getText().toString(),0);
             double h=parseDouble(height.getText().toString(),0);
@@ -322,7 +322,7 @@ public class MainActivity extends android.app.Activity {
         calories.setTextColor(blue); calories.setGravity(Gravity.CENTER); body.addView(calories);
         smallNote("הוצאה יומית משוערת לפי נוסחת Mifflin–St Jeor ורמת הפעילות שנבחרה.");
         if(p.waistCm>0 && p.heightCm>0) {
-            double ratio=p.waistCm/p.heightCm;
+            double ratio=Math.floor((p.waistCm/p.heightCm)*10000.0)/10000.0;
             TextView navy=text("מדד הצי האמריקאי – יחס מותניים/גובה: "+String.format(Locale.US,"%.4f",ratio),14,true);
             navy.setTextColor(ratio<0.55?green:blue); body.addView(navy);
             smallNote(ratio<0.55?"היחס נמוך מסף 0.55 בשלב הסינון במדריך הצי האמריקאי.":"היחס מגיע לסף 0.55; במדריך הצי זה מפנה לשלב חישוב נוסף לפי טבלאות.");
@@ -331,6 +331,7 @@ public class MainActivity extends android.app.Activity {
         TextView eaten=text(Math.round(totals[0])+" / "+tdee+" קלוריות",19,true);
         eaten.setTextColor(green); eaten.setGravity(Gravity.CENTER); body.addView(eaten);
         smallNote("חלבון שנרשם: "+String.format(Locale.US,"%.1f",totals[1])+" גרם");
+        smallNote("ערכי המאכלים הם ממוצעים כלליים ל-100 גרם; במוצר ארוז עדיף להקליד ערכי תווית.");
         addProgress(tdee<=0?0:(int)Math.min(100,totals[0]*100/tdee));
         label("פעילות גופנית");
         smallNote("אומדן הוצאה מאימונים שנרשמו היום: "+Math.round(burn)+" קלוריות.");
