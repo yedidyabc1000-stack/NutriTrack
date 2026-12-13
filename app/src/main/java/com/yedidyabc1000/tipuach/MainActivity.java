@@ -185,15 +185,18 @@ public class MainActivity extends android.app.Activity {
         pageScroll.post(new Runnable() {
             @Override public void run() {
                 if(!isInsideScroll(view) || pageScroll.getHeight()<=0) return;
-                android.graphics.Rect rect=new android.graphics.Rect();
-                view.getDrawingRect(rect);
-                pageScroll.offsetDescendantRectToMyCoords(view,rect);
-                int top=pageScroll.getScrollY();
-                int bottom=top+pageScroll.getHeight();
-                int target=top;
-                if(rect.top<top) target=rect.top;
-                else if(rect.bottom>bottom) target=rect.bottom-pageScroll.getHeight();
-                if(target!=top) pageScroll.scrollTo(0,Math.max(0,target));
+                int[] viewport=new int[2];
+                int[] child=new int[2];
+                pageScroll.getLocationInWindow(viewport);
+                view.getLocationInWindow(child);
+                int current=pageScroll.getScrollY();
+                int childTop=current+(child[1]-viewport[1]);
+                int childBottom=childTop+view.getHeight();
+                int target=current;
+                if(childTop<current) target=childTop;
+                else if(childBottom>current+pageScroll.getHeight())
+                    target=childBottom-pageScroll.getHeight();
+                if(target!=current) pageScroll.scrollTo(0,Math.max(0,target));
             }
         });
     }
