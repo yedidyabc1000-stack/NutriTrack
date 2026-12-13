@@ -298,7 +298,6 @@ public class MainActivity extends android.app.Activity {
         LinearLayout track=new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
         track.setBackgroundDrawable(buttonBackground(isDark()?Color.rgb(62,72,82):Color.rgb(222,231,240),isDark()?Color.rgb(62,72,82):Color.rgb(222,231,240)));
-        track.setClipToOutline(true);
         track.setPadding(0,0,0,0);
         LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(8));
         trackLp.topMargin=dp(5);
