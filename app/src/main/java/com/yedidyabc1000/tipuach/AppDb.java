@@ -13,7 +13,7 @@ import java.util.Locale;
 
 public class AppDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "tipuach.db";
-    private static final int DB_VERSION = 3;
+    private static final int DB_VERSION = 4;
 
     public static class Category {
         public long id;
@@ -37,6 +37,55 @@ public class AppDb extends SQLiteOpenHelper {
         public String reminderStart;
     }
 
+    public static class Profile {
+        public String sex;
+        public int age;
+        public double heightCm;
+        public double weightKg;
+        public double waistCm;
+        public double activityFactor;
+        public String activityName;
+    }
+
+    public static class Food {
+        public long id;
+        public String name;
+        public String category;
+        public double kcal100;
+        public double protein100;
+        public boolean custom;
+    }
+
+    public static class FoodLog {
+        public long id;
+        public String name;
+        public String meal;
+        public double grams;
+        public double kcal;
+        public double protein;
+    }
+
+    public static class Exercise {
+        public long id;
+        public String name;
+        public String category;
+        public double met;
+    }
+
+    public static class Workout {
+        public long id;
+        public String day;
+        public int durationMinutes;
+        public double met;
+        public double kcal;
+    }
+
+    public static class ExercisePoint {
+        public String day;
+        public double maxWeight;
+        public double volume;
+    }
+
     public AppDb(Context context) {
         super(context, DB_NAME, null, DB_VERSION);
     }
@@ -47,6 +96,9 @@ public class AppDb extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE logs (task_id INTEGER NOT NULL, day TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, updated_at INTEGER, PRIMARY KEY(task_id, day))");
         db.execSQL("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)");
         seed(db);
+        createHealthTables(db);
+        NutritionData.seed(db);
+        WorkoutData.seed(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
@@ -62,6 +114,171 @@ public class AppDb extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE tasks ADD COLUMN reminder_interval INTEGER DEFAULT 1");
             db.execSQL("ALTER TABLE tasks ADD COLUMN reminder_start TEXT");
         }
+        if (oldVersion < 4) {
+            createHealthTables(db);
+            NutritionData.seed(db);
+            WorkoutData.seed(db);
+        }
+    }
+
+    private void createHealthTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS profile (_id INTEGER PRIMARY KEY CHECK(_id=1), sex TEXT NOT NULL, age INTEGER NOT NULL, height_cm REAL NOT NULL, weight_kg REAL NOT NULL, waist_cm REAL DEFAULT 0, activity_factor REAL NOT NULL, activity_name TEXT NOT NULL, updated_on TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS foods (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, kcal_100 REAL NOT NULL, protein_100 REAL NOT NULL, custom INTEGER DEFAULT 0)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_name ON foods(name)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS food_logs (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, meal TEXT NOT NULL, food_id INTEGER, food_name TEXT NOT NULL, grams REAL NOT NULL, kcal REAL NOT NULL, protein REAL NOT NULL, created_at INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_logs_day ON food_logs(day)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS exercises (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, category TEXT NOT NULL, met REAL NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS workouts (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, duration_minutes INTEGER NOT NULL, met REAL NOT NULL, kcal REAL NOT NULL, created_at INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_workouts_day ON workouts(day)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS workout_items (_id INTEGER PRIMARY KEY AUTOINCREMENT, workout_id INTEGER NOT NULL, exercise_id INTEGER, exercise_name TEXT NOT NULL, weight_kg REAL NOT NULL, sets INTEGER NOT NULL, reps INTEGER NOT NULL, volume REAL NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_workout_items_exercise ON workout_items(exercise_id)");
+    }
+
+    public boolean hasProfile() {
+        Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*) FROM profile WHERE _id=1",null);
+        try { return c.moveToFirst() && c.getInt(0)>0; } finally { c.close(); }
+    }
+
+    public Profile getProfile() {
+        Cursor c=getReadableDatabase().query("profile",null,"_id=1",null,null,null,null);
+        try {
+            if(!c.moveToFirst()) return null;
+            Profile p=new Profile();
+            p.sex=c.getString(c.getColumnIndex("sex"));
+            p.age=c.getInt(c.getColumnIndex("age"));
+            p.heightCm=c.getDouble(c.getColumnIndex("height_cm"));
+            p.weightKg=c.getDouble(c.getColumnIndex("weight_kg"));
+            p.waistCm=c.getDouble(c.getColumnIndex("waist_cm"));
+            p.activityFactor=c.getDouble(c.getColumnIndex("activity_factor"));
+            p.activityName=c.getString(c.getColumnIndex("activity_name"));
+            return p;
+        } finally { c.close(); }
+    }
+
+    public void saveProfile(String sex,int age,double height,double weight,double waist,double activity,String activityName) {
+        ContentValues v=new ContentValues();
+        v.put("_id",1); v.put("sex",sex); v.put("age",age); v.put("height_cm",height); v.put("weight_kg",weight);
+        v.put("waist_cm",waist); v.put("activity_factor",activity); v.put("activity_name",activityName); v.put("updated_on",day());
+        getWritableDatabase().insertWithOnConflict("profile",null,v,SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public long addCustomFood(String name,String category,double kcal,double protein) {
+        ContentValues v=new ContentValues(); v.put("name",name); v.put("category",category);
+        v.put("kcal_100",kcal); v.put("protein_100",protein); v.put("custom",1);
+        return getWritableDatabase().insert("foods",null,v);
+    }
+
+    public ArrayList<Food> getFoods(String query,String category) {
+        ArrayList<Food> out=new ArrayList<Food>();
+        String selection=null; ArrayList<String> args=new ArrayList<String>();
+        if(query!=null && query.trim().length()>0) { selection="name LIKE ?"; args.add("%"+query.trim()+"%"); }
+        if(category!=null && !"הכל".equals(category)) {
+            if(selection==null) selection="category=?"; else selection+=" AND category=?";
+            args.add(category);
+        }
+        Cursor c=getReadableDatabase().query("foods",null,selection,args.isEmpty()?null:args.toArray(new String[args.size()]),null,null,"name COLLATE NOCASE");
+        try { while(c.moveToNext()) {
+            Food f=new Food(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("name"));
+            f.category=c.getString(c.getColumnIndex("category")); f.kcal100=c.getDouble(c.getColumnIndex("kcal_100"));
+            f.protein100=c.getDouble(c.getColumnIndex("protein_100")); f.custom=c.getInt(c.getColumnIndex("custom"))==1; out.add(f);
+        }} finally { c.close(); }
+        return out;
+    }
+
+    public ArrayList<String> getFoodCategories() {
+        ArrayList<String> out=new ArrayList<String>(); out.add("הכל");
+        Cursor c=getReadableDatabase().rawQuery("SELECT DISTINCT category FROM foods ORDER BY category",null);
+        try { while(c.moveToNext()) out.add(c.getString(0)); } finally { c.close(); }
+        return out;
+    }
+
+    public Food getFood(long id) {
+        Cursor c=getReadableDatabase().query("foods",null,"_id=?",new String[]{String.valueOf(id)},null,null,null);
+        try {
+            if(!c.moveToFirst()) return null;
+            Food f=new Food(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("name"));
+            f.category=c.getString(c.getColumnIndex("category")); f.kcal100=c.getDouble(c.getColumnIndex("kcal_100"));
+            f.protein100=c.getDouble(c.getColumnIndex("protein_100")); f.custom=c.getInt(c.getColumnIndex("custom"))==1; return f;
+        } finally { c.close(); }
+    }
+
+    public long addFoodLog(String day,String meal,Food food,double grams) {
+        double factor=grams/100.0;
+        ContentValues v=new ContentValues(); v.put("day",day); v.put("meal",meal); v.put("food_id",food.id);
+        v.put("food_name",food.name); v.put("grams",grams); v.put("kcal",food.kcal100*factor);
+        v.put("protein",food.protein100*factor); v.put("created_at",System.currentTimeMillis());
+        return getWritableDatabase().insert("food_logs",null,v);
+    }
+
+    public ArrayList<FoodLog> getFoodLogs(String day) {
+        ArrayList<FoodLog> out=new ArrayList<FoodLog>();
+        Cursor c=getReadableDatabase().query("food_logs",null,"day=?",new String[]{day},null,null,"created_at DESC");
+        try { while(c.moveToNext()) {
+            FoodLog f=new FoodLog(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("food_name"));
+            f.meal=c.getString(c.getColumnIndex("meal")); f.grams=c.getDouble(c.getColumnIndex("grams"));
+            f.kcal=c.getDouble(c.getColumnIndex("kcal")); f.protein=c.getDouble(c.getColumnIndex("protein")); out.add(f);
+        }} finally { c.close(); } return out;
+    }
+
+    public double[] foodTotals(String day) {
+        Cursor c=getReadableDatabase().rawQuery("SELECT COALESCE(SUM(kcal),0), COALESCE(SUM(protein),0) FROM food_logs WHERE day=?",new String[]{day});
+        try { return c.moveToFirst()?new double[]{c.getDouble(0),c.getDouble(1)}:new double[]{0,0}; } finally { c.close(); }
+    }
+
+    public void deleteFoodLog(long id) { getWritableDatabase().delete("food_logs","_id=?",new String[]{String.valueOf(id)}); }
+
+    public ArrayList<Exercise> getExercises(String category) {
+        ArrayList<Exercise> out=new ArrayList<Exercise>();
+        String selection=category==null || "הכל".equals(category)?null:"category=?";
+        Cursor c=getReadableDatabase().query("exercises",null,selection,selection==null?null:new String[]{category},null,null,"category,name");
+        try { while(c.moveToNext()) {
+            Exercise e=new Exercise(); e.id=c.getLong(c.getColumnIndex("_id")); e.name=c.getString(c.getColumnIndex("name"));
+            e.category=c.getString(c.getColumnIndex("category")); e.met=c.getDouble(c.getColumnIndex("met")); out.add(e);
+        }} finally { c.close(); } return out;
+    }
+
+    public ArrayList<String> getExerciseCategories() {
+        ArrayList<String> out=new ArrayList<String>(); out.add("הכל");
+        Cursor c=getReadableDatabase().rawQuery("SELECT DISTINCT category FROM exercises ORDER BY category",null);
+        try { while(c.moveToNext()) out.add(c.getString(0)); } finally { c.close(); } return out;
+    }
+
+    public long addWorkout(String day,int duration,double met,double kcal) {
+        ContentValues v=new ContentValues(); v.put("day",day); v.put("duration_minutes",duration);
+        v.put("met",met); v.put("kcal",kcal); v.put("created_at",System.currentTimeMillis());
+        return getWritableDatabase().insert("workouts",null,v);
+    }
+
+    public void addWorkoutItem(long workoutId,Exercise exercise,double weight,int sets,int reps) {
+        ContentValues v=new ContentValues(); v.put("workout_id",workoutId); v.put("exercise_id",exercise.id);
+        v.put("exercise_name",exercise.name); v.put("weight_kg",weight); v.put("sets",sets); v.put("reps",reps);
+        v.put("volume",weight*sets*reps); getWritableDatabase().insert("workout_items",null,v);
+    }
+
+    public ArrayList<Workout> getWorkouts() {
+        ArrayList<Workout> out=new ArrayList<Workout>();
+        Cursor c=getReadableDatabase().query("workouts",null,null,null,null,null,"day DESC,created_at DESC");
+        try { while(c.moveToNext()) {
+            Workout w=new Workout(); w.id=c.getLong(c.getColumnIndex("_id")); w.day=c.getString(c.getColumnIndex("day"));
+            w.durationMinutes=c.getInt(c.getColumnIndex("duration_minutes")); w.met=c.getDouble(c.getColumnIndex("met"));
+            w.kcal=c.getDouble(c.getColumnIndex("kcal")); out.add(w);
+        }} finally { c.close(); } return out;
+    }
+
+    public ArrayList<ExercisePoint> getExerciseHistory(long exerciseId) {
+        ArrayList<ExercisePoint> out=new ArrayList<ExercisePoint>();
+        Cursor c=getReadableDatabase().rawQuery(
+            "SELECT w.day, MAX(i.weight_kg), SUM(i.volume) FROM workouts w JOIN workout_items i ON i.workout_id=w._id WHERE i.exercise_id=? GROUP BY w._id ORDER BY w.day DESC,w.created_at DESC LIMIT 12",
+            new String[]{String.valueOf(exerciseId)});
+        try { while(c.moveToNext()) {
+            ExercisePoint p=new ExercisePoint(); p.day=c.getString(0); p.maxWeight=c.getDouble(1); p.volume=c.getDouble(2); out.add(p);
+        }} finally { c.close(); }
+        java.util.Collections.reverse(out); return out;
+    }
+
+    public double workoutCalories(String day) {
+        Cursor c=getReadableDatabase().rawQuery("SELECT COALESCE(SUM(kcal),0) FROM workouts WHERE day=?",new String[]{day});
+        try { return c.moveToFirst()?c.getDouble(0):0; } finally { c.close(); }
     }
 
     private void seed(SQLiteDatabase db) {
