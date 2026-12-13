@@ -49,6 +49,8 @@ public class MainActivity extends android.app.Activity {
     private int workoutIntensityDraft=0;
     private final ArrayList<DraftExercise> workoutDraft=new ArrayList<DraftExercise>();
     private int pendingTodayScrollY=-1;
+    private int pendingDomainScrollY=-1;
+    private String pendingDomainFocusTag;
     private final Set<String> shownWindowTasks=new HashSet<String>();
     private boolean windowDialogShowing=false;
     private long reminderReturnCategoryId=-1;
@@ -95,21 +97,27 @@ public class MainActivity extends android.app.Activity {
         root.setBackgroundColor(bgColor());
         setContentView(root);
 
-        TextView heading = new TextView(this);
-        heading.setText(title);
-        heading.setTextColor(mainText());
-        heading.setTextSize(21);
-        heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        heading.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        root.addView(heading,new LinearLayout.LayoutParams(-1,dp(34)));
+        boolean hasTitle=title!=null && title.trim().length()>0;
+        if(hasTitle) {
+            TextView heading = new TextView(this);
+            heading.setText(title);
+            heading.setTextColor(mainText());
+            heading.setTextSize(21);
+            heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            heading.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+            root.addView(heading,new LinearLayout.LayoutParams(-1,dp(34)));
+        }
 
         if(subtitle!=null && subtitle.length()>0) {
             TextView sub=new TextView(this); sub.setText(subtitle); sub.setTextSize(12);
             sub.setTextColor(secondaryText()); sub.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
             root.addView(sub,new LinearLayout.LayoutParams(-1,dp(22)));
         }
-        View line=new View(this); line.setBackgroundColor(isDark()?Color.rgb(70,82,94):Color.rgb(218,226,233));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1)); lp.topMargin=dp(3); lp.bottomMargin=dp(5); root.addView(line,lp);
+        if(hasTitle || (subtitle!=null && subtitle.length()>0)) {
+            View line=new View(this); line.setBackgroundColor(isDark()?Color.rgb(70,82,94):Color.rgb(218,226,233));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));
+            lp.topMargin=dp(3); lp.bottomMargin=dp(5); root.addView(line,lp);
+        }
 
         pageScroll=new ScrollView(this);
         pageScroll.setFillViewport(true);
@@ -257,20 +265,87 @@ public class MainActivity extends android.app.Activity {
         int[] s=db.summary(AppDb.day());
         int[] domains=domainProgress(AppDb.day());
         int overall=(domains[0]+domains[1]+domains[2]+domains[3])/4;
-        begin("היום שלי",homeGreeting());
+        begin("",null);
+
+        TextView greeting=text(homeGreeting(),23,true);
+        greeting.setGravity(Gravity.CENTER);
+        greeting.setTextColor(isDark()?mainText():Color.rgb(35,82,151));
+        greeting.setSingleLine(true);
+        greeting.setTextScaleX(0.96f);
+        greeting.setPadding(0,0,0,0);
+        body.addView(greeting,new LinearLayout.LayoutParams(-1,dp(40)));
+
         TextView date=text(hebrewDate(Calendar.getInstance()),11,false);
         date.setTextColor(secondaryText()); date.setGravity(Gravity.CENTER);
-        body.addView(date,new LinearLayout.LayoutParams(-1,dp(21)));
-        addCircularProgress(overall);
-        TextView count=text(overall+"% מהיום · "+s[0]+"/"+s[1]+" משימות",11,true);
+        date.setPadding(0,0,0,0);
+        body.addView(date,new LinearLayout.LayoutParams(-1,dp(19)));
+
+        TextView count=text(overall+"% · "+s[0]+"/"+s[1]+" משימות הושלמו",12,true);
         count.setTextColor(secondaryText()); count.setGravity(Gravity.CENTER);
-        body.addView(count,new LinearLayout.LayoutParams(-1,dp(21)));
-        TextView domainHeading=text("ההתקדמות לפי תחום",12,true);
-        domainHeading.setTextColor(secondaryText()); domainHeading.setGravity(Gravity.CENTER);
-        body.addView(domainHeading,new LinearLayout.LayoutParams(-1,dp(20)));
-        addDomainProgressRings(domains);
+        count.setPadding(0,0,0,0);
+        body.addView(count,new LinearLayout.LayoutParams(-1,dp(22)));
+
+        addHomeDomainGrid(domains);
         focusFirst();
         if(pageScroll!=null) pageScroll.postDelayed(()->checkTaskWindows(),220);
+    }
+
+    private void addHomeDomainGrid(int[] values) {
+        float density=getResources().getDisplayMetrics().density;
+        int screenHeightDp=(int)(getResources().getDisplayMetrics().heightPixels/density);
+        int gridHeightDp=Math.max(116,Math.min(340,screenHeightDp-96));
+        int rowHeightDp=gridHeightDp/2;
+        int ringSizeDp=Math.max(46,Math.min(88,rowHeightDp-12));
+
+        LinearLayout grid=new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams gridLp=new LinearLayout.LayoutParams(-1,dp(gridHeightDp));
+        gridLp.topMargin=dp(3);
+        body.addView(grid,gridLp);
+
+        for(int r=0;r<2;r++) {
+            LinearLayout row=new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,0,1);
+            if(r>0) rowLp.topMargin=dp(6);
+            grid.addView(row,rowLp);
+
+            for(int c=0;c<2;c++) {
+                final int domain=r*2+c;
+                int tint=domainColor(domain);
+                int tile=isDark()?panelColor():blendColor(Color.WHITE,tint,0.11);
+                int edge=isDark()?Color.rgb(70,82,94):blendColor(Color.WHITE,tint,0.30);
+
+                LinearLayout cell=new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER);
+                cell.setPadding(dp(3),dp(3),dp(3),dp(3));
+                cell.setFocusable(true);
+                cell.setFocusableInTouchMode(false);
+                cell.setClickable(true);
+                cell.setBackgroundDrawable(buttonBackground(tile,edge));
+
+                CircleProgressView ring=new CircleProgressView(this,values[domain],domainName(domain),tint);
+                cell.addView(ring,new LinearLayout.LayoutParams(dp(ringSizeDp),dp(ringSizeDp)));
+
+                cell.setOnFocusChangeListener((v,focused)->{
+                    cell.setBackgroundDrawable(focused?focusBackground():buttonBackground(tile,edge));
+                    ensureVisible(v);
+                });
+                cell.setOnClickListener(v->{
+                    if(domain==3) showHealthHome();
+                    else showDomainTasks(domain);
+                });
+                cell.setTag("domain-"+domain);
+
+                LinearLayout.LayoutParams cellLp=new LinearLayout.LayoutParams(0,-1,1);
+                cellLp.leftMargin=dp(4);
+                cellLp.rightMargin=dp(4);
+                row.addView(cell,cellLp);
+            }
+        }
     }
 
     private int domainForCategory(String category) {
@@ -350,7 +425,7 @@ public class MainActivity extends android.app.Activity {
     private void showDomainTasks(final int domain) {
         screen="domainTasks";
         String title=domainName(domain);
-        begin(title,"משימות להיום · בחר פעולה באמצעות המקשים");
+        begin(title,"בחר משימה כדי להציג את הפעולות שלה");
         int done=0,total=0;
         ArrayList<AppDb.Category> categories=db.getCategories();
         for(AppDb.Category category:categories) {
@@ -382,47 +457,79 @@ public class MainActivity extends android.app.Activity {
         TextView summary=text(done+" מתוך "+total+" משימות הושלמו",14,true);
         summary.setGravity(Gravity.CENTER); summary.setTextColor(domainColor(domain));
         body.addView(summary,new LinearLayout.LayoutParams(-1,dp(30)));
-        footer("בית",()->showHome(),"רענון",()->showDomainTasks(domain));
+
+        final int restoreY=pendingDomainScrollY;
+        final String restoreTag=pendingDomainFocusTag;
+        pendingDomainScrollY=-1;
+        pendingDomainFocusTag=null;
+        if(restoreTag!=null) preferredFocusTag=restoreTag;
         focusFirst();
+        if(restoreY>=0 && pageScroll!=null)
+            pageScroll.postDelayed(()->pageScroll.scrollTo(0,restoreY),75);
+    }
+
+    private void rememberDomainPosition(long taskId) {
+        pendingDomainScrollY=pageScroll==null?0:pageScroll.getScrollY();
+        pendingDomainFocusTag="domain-task-"+taskId;
+    }
+
+    private void showDomainTaskOptionsDialog(final AppDb.Task task,final int status,final int domain,final String date) {
+        final String[] actions={"בוצע","תזכורת","טווח שעות","לא להיום"};
+        new AlertDialog.Builder(this).setTitle(task.title).setItems(actions,(dialog,which)->{
+            if(which==0) {
+                rememberDomainPosition(task.id);
+                db.setStatus(task.id,date,status==1?0:1);
+                showDomainTasks(domain);
+            } else if(which==1) {
+                rememberDomainPosition(task.id);
+                showCategoryReminders(task.categoryId,domain);
+            } else if(which==2) {
+                editTaskWindowDialog(task);
+            } else if(which==3) {
+                rememberDomainPosition(task.id);
+                db.setStatus(task.id,date,status==2?0:2);
+                showDomainTasks(domain);
+            }
+        }).setNegativeButton("סגירה",null).show();
     }
 
     private void addDomainTaskRow(final AppDb.Task task,int status,final int domain,final String date) {
         LinearLayout card=new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(7),dp(4),dp(7),dp(5));
-        card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(10),dp(5),dp(10),dp(5));
+        int normal=panelColor();
+        int border=isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239);
+        card.setBackgroundDrawable(buttonBackground(normal,border));
+
+        View stripe=new View(this);
+        int stripeColor=status==1?green:(status==2?muted:domainColor(domain));
+        stripe.setBackgroundDrawable(buttonBackground(stripeColor,stripeColor));
+        LinearLayout.LayoutParams stripeLp=new LinearLayout.LayoutParams(dp(4),dp(28));
+        stripeLp.leftMargin=dp(2);
+        stripeLp.rightMargin=dp(9);
+        card.addView(stripe,stripeLp);
+
+        TextView title=text(task.title,15,true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setPadding(0,0,0,0);
+        title.setTextColor(status==1?green:mainText());
+        card.addView(title,new LinearLayout.LayoutParams(0,dp(42),1));
+
         LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,-2);
-        cardLp.bottomMargin=dp(6); body.addView(card,cardLp);
-        String window=task.windowStart!=null && task.windowEnd!=null?" · "+task.windowStart+"–"+task.windowEnd:"";
-        TextView title=text(task.title+window,14,true);
-        title.setPadding(dp(3),dp(2),dp(3),dp(4));
-        card.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout statusRow=new LinearLayout(this);
-        statusRow.setOrientation(LinearLayout.HORIZONTAL);
-        TextView done=compactButton(status==1?"✓ בוצע":"סמן בוצע",status==1?green:domainColor(domain),()->{
-            db.setStatus(task.id,date,status==1?0:1);
-            showDomainTasks(domain);
-        },false);
-        statusRow.addView(done,new LinearLayout.LayoutParams(0,dp(36),1));
-        LinearLayout.LayoutParams naLp=new LinearLayout.LayoutParams(0,dp(36),1);
-        naLp.leftMargin=dp(5);
-        TextView na=compactButton(status==2?"בטל דילוג":"לא להיום",muted,()->{
-            db.setStatus(task.id,date,status==2?0:2);
-            showDomainTasks(domain);
-        },false);
-        statusRow.addView(na,naLp);
-        card.addView(statusRow);
-        LinearLayout editRow=new LinearLayout(this);
-        editRow.setOrientation(LinearLayout.HORIZONTAL);
-        TextView time=compactButton("טווח שעות",blue,()->editTaskWindowDialog(task),false);
-        editRow.addView(time,new LinearLayout.LayoutParams(0,dp(32),1));
-        LinearLayout.LayoutParams reminderLp=new LinearLayout.LayoutParams(0,dp(32),1);
-        reminderLp.leftMargin=dp(5);
-        TextView reminder=compactButton("תזכורת",domainColor(domain),()->showCategoryReminders(task.categoryId,domain),false);
-        editRow.addView(reminder,reminderLp);
-        LinearLayout.LayoutParams editLp=new LinearLayout.LayoutParams(-1,-2);
-        editLp.topMargin=dp(4);
-        card.addView(editRow,editLp);
+        cardLp.bottomMargin=dp(6);
+        body.addView(card,cardLp);
+        card.setFocusable(true);
+        card.setFocusableInTouchMode(false);
+        card.setClickable(true);
+        card.setOnFocusChangeListener((v,focused)->{
+            card.setBackgroundDrawable(focused?focusBackground():buttonBackground(normal,border));
+            title.setTextColor(focused?(isDark()?Color.WHITE:blue):(status==1?green:mainText()));
+            ensureVisible(v);
+        });
+        card.setOnClickListener(v->showDomainTaskOptionsDialog(task,status,domain,date));
+        card.setTag("domain-task-"+task.id);
     }
 
     private void addProgress(int percent) {
@@ -480,35 +587,49 @@ public class MainActivity extends android.app.Activity {
     private View macroCard(String title,double value,double target,String unit,int tint) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(7),dp(6),dp(7),dp(6));
+        card.setPadding(dp(4),dp(5),dp(4),dp(5));
         card.setGravity(Gravity.CENTER_VERTICAL);
         int accent=macroAccent(title);
-        card.setBackgroundDrawable(buttonBackground(isDark()?panelColor():tint,isDark()?accent:accent));
-        TextView heading=text(title,11,true);
+        card.setBackgroundDrawable(buttonBackground(isDark()?panelColor():tint,accent));
+
+        TextView heading=text(title,10,true);
         heading.setTextColor(accent);
         heading.setSingleLine(true);
-        card.addView(heading,new LinearLayout.LayoutParams(-1,dp(19)));
-        TextView number=text(String.valueOf(Math.round(value)),21,true);
+        heading.setIncludeFontPadding(false);
+        heading.setPadding(0,0,0,0);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        card.addView(heading,new LinearLayout.LayoutParams(-1,dp(17)));
+
+        TextView number=text(String.valueOf(Math.round(value)),18,true);
         number.setTextColor(accent);
         number.setSingleLine(true);
+        number.setIncludeFontPadding(false);
+        number.setPadding(0,0,0,0);
         number.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        card.addView(number,new LinearLayout.LayoutParams(-1,dp(28)));
-        TextView targetText=text(unit+" · יעד "+Math.round(target),9,true);
+        card.addView(number,new LinearLayout.LayoutParams(-1,dp(25)));
+
+        TextView targetText=text("יעד "+Math.round(target)+" "+unit,8,true);
         targetText.setTextColor(secondaryText());
         targetText.setSingleLine(true);
-        targetText.setTextScaleX(0.9f);
-        card.addView(targetText,new LinearLayout.LayoutParams(-1,dp(17)));
+        targetText.setIncludeFontPadding(false);
+        targetText.setPadding(0,0,0,0);
+        targetText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        targetText.setTextScaleX(0.92f);
+        card.addView(targetText,new LinearLayout.LayoutParams(-1,dp(16)));
+
         LinearLayout track=new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
         track.setBackgroundDrawable(buttonBackground(isDark()?Color.rgb(62,72,82):Color.rgb(207,218,232),isDark()?Color.rgb(62,72,82):Color.rgb(207,218,232)));
         track.setPadding(0,0,0,0);
-        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(8));
-        trackLp.topMargin=dp(5);
+        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(7));
+        trackLp.topMargin=dp(4);
         card.addView(track,trackLp);
+
         double ratio=target<=0?0:value/target;
         float fill=(float)Math.max(0,Math.min(1,ratio));
         View filled=new View(this);
-        filled.setBackgroundDrawable(buttonBackground(macroColor(value,target),macroColor(value,target)));
+        int fillColor=macroColor(value,target);
+        filled.setBackgroundDrawable(buttonBackground(fillColor,fillColor));
         track.addView(filled,new LinearLayout.LayoutParams(0,-1,fill));
         View rest=new View(this);
         track.addView(rest,new LinearLayout.LayoutParams(0,-1,1f-fill));
@@ -622,7 +743,7 @@ public class MainActivity extends android.app.Activity {
             db.saveProfile(sex.getSelectedItemPosition()==0?"male":"female",a,h,w,wa,factors[idx],activityNames[idx]);
             db.setSetting("fitness_goal",goalCodes[goal.getSelectedItemPosition()]);
             mandatoryProfile=false;
-            showHealthHome();
+            showHome();
         });
         if(!firstTime) button("ביטול",()->showHealthHome());
         focusFirst();
@@ -1254,8 +1375,11 @@ public class MainActivity extends android.app.Activity {
                 db.setTaskWindow(task.id,windowStart,windowEnd);
             } else db.setTaskWindow(task.id,null,null);
             dialog.dismiss();
-            if(returnToDomain) showDomainTasks(returnDomain);
-            else showCategory(task.categoryId);
+            if(returnToDomain) {
+                pendingDomainScrollY=pageScroll==null?0:pageScroll.getScrollY();
+                pendingDomainFocusTag="domain-task-"+task.id;
+                showDomainTasks(returnDomain);
+            } else showCategory(task.categoryId);
         }));
         dialog.show();
     }
