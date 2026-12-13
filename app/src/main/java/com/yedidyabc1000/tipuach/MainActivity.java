@@ -10,6 +10,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.ViewGroup;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -38,6 +41,15 @@ public class MainActivity extends android.app.Activity {
     private LinearLayout body;
     private ScrollView pageScroll;
     private String preferredFocusTag;
+    private boolean mandatoryProfile;
+    private String workoutDurationDraft="45";
+    private int workoutIntensityDraft=0;
+    private final ArrayList<DraftExercise> workoutDraft=new ArrayList<DraftExercise>();
+
+    private static class DraftExercise {
+        AppDb.Exercise exercise; double weight; int sets; int reps;
+        DraftExercise(AppDb.Exercise e,double w,int s,int r){exercise=e;weight=w;sets=s;reps=r;}
+    }
     private String screen = "home";
     private long selectedCategory = -1;
     private String historyDate = AppDb.day();
@@ -61,7 +73,7 @@ public class MainActivity extends android.app.Activity {
         }
         db = new AppDb(this);
         scheduleSavedReminders();
-        showHome();
+        if(!db.hasProfile()) showProfileWizard(true); else showHome();
     }
 
     private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
@@ -205,6 +217,7 @@ public class MainActivity extends android.app.Activity {
         addProgress(pct);
         label("הפעולות שלך");
         button("דוח יומי  ·  סימון משימות",()->showToday(AppDb.day(),false));
+        button("תזונה וכושר",()->showHealthHome());
         button("קטגוריות ומשימות",()->showCategories());
         button("תזכורות",()->showReminders());
         button("היסטוריה יומית",()->showHistory());
@@ -224,6 +237,331 @@ public class MainActivity extends android.app.Activity {
         View fill=new View(this); fill.setBackgroundDrawable(buttonBackground(percent>=80?green:blue,percent>=80?green:blue));
         track.addView(fill,new LinearLayout.LayoutParams(0,-1,Math.max(0,Math.min(100,percent))));
         View remain=new View(this); track.addView(remain,new LinearLayout.LayoutParams(0,-1,Math.max(1,100-Math.max(0,Math.min(100,percent)))));
+    }
+
+    private void showProfileWizard(final boolean firstTime) {
+        screen="profile";
+        mandatoryProfile=firstTime;
+        AppDb.Profile old=db.getProfile();
+        begin(firstTime?"ברוך הבא – הגדרת פרופיל":"פרופיל אישי","הזן נתונים כדי להציג אומדן הוצאה קלורית יומית");
+        label("נתונים אישיים");
+        final Spinner sex=new Spinner(this);
+        sex.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"גבר","אישה"}));
+        if(old!=null && "female".equals(old.sex)) sex.setSelection(1);
+        body.addView(text("מגדר לצורך נוסחת החישוב",13,false));
+        body.addView(sex,new LinearLayout.LayoutParams(-1,dp(42)));
+        final EditText age=numberField("גיל בשנים",old==null?"":String.valueOf(old.age),false);
+        final EditText height=numberField("גובה בסנטימטרים",old==null?"":String.valueOf(old.heightCm),true);
+        final EditText weight=numberField("משקל בקילוגרמים",old==null?"":String.valueOf(old.weightKg),true);
+        final EditText waist=numberField("היקף מותניים בסנטימטרים (רשות)",old==null||old.waistCm<=0?"":String.valueOf(old.waistCm),true);
+        body.addView(age); body.addView(height); body.addView(weight); body.addView(waist);
+        label("רמת פעילות יומיומית");
+        final String[] activityNames={"מעט מאוד – רוב היום בישיבה","פעילות קלה – הליכות קצרות","פעילות בינונית – תנועה קבועה","פעילות גבוהה – יום פעיל","פעילות גבוהה מאוד"};
+        final double[] factors={1.20,1.375,1.55,1.725,1.90};
+        final Spinner activity=new Spinner(this);
+        activity.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,activityNames));
+        if(old!=null) {
+            int selected=0; for(int i=0;i<factors.length;i++)if(Math.abs(old.activityFactor-factors[i])<0.02)selected=i;
+            activity.setSelection(selected);
+        }
+        body.addView(activity,new LinearLayout.LayoutParams(-1,dp(44)));
+        smallNote("ההוצאה הקלורית היא אומדן לפי גיל, גובה, משקל ורמת פעילות. היא אינה מדידה רפואית.");
+        smallNote("היקף המותניים נשמר כנתון נוסף למדד הרכב הגוף; הוא אינו משמש לחישוב קלוריות.");
+        button(firstTime?"שמירת הפרופיל והמשך":"שמירת שינויים",()->{
+            int a=parseInt(age.getText().toString(),0);
+            double h=parseDouble(height.getText().toString(),0);
+            double w=parseDouble(weight.getText().toString(),0);
+            double wa=parseDouble(waist.getText().toString(),0);
+            int idx=activity.getSelectedItemPosition();
+            if(a<19 || a>100 || h<100 || h>230 || w<30 || w>300 || wa<0 || wa>200) {
+                toast("בדוק את הגיל, הגובה והמשקל. החישוב מיועד למבוגרים מגיל 19.");
+                return;
+            }
+            db.saveProfile(sex.getSelectedItemPosition()==0?"male":"female",a,h,w,wa,factors[idx],activityNames[idx]);
+            mandatoryProfile=false;
+            showHealthHome();
+        });
+        if(!firstTime) button("ביטול",()->showHealthHome());
+        focusFirst();
+    }
+
+    private EditText numberField(String hint,String value,boolean decimal) {
+        EditText e=new EditText(this);
+        e.setSingleLine(true); e.setTextSize(15); e.setTextColor(mainText());
+        e.setHint(hint); e.setText(value);
+        e.setInputType(decimal?android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL:android.text.InputType.TYPE_CLASS_NUMBER);
+        e.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        e.setPadding(dp(8),dp(3),dp(8),dp(3));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(43)); lp.bottomMargin=dp(5);
+        e.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        body.addView(e,lp);
+        return e;
+    }
+
+    private double parseDouble(String value,double fallback) {
+        try { return Double.parseDouble(value.trim().replace(',','.')); } catch(Exception e) { return fallback; }
+    }
+
+    private double restingEnergy(AppDb.Profile p) {
+        double base=10.0*p.weightKg+6.25*p.heightCm-5.0*p.age;
+        return base+("male".equals(p.sex)?5.0:-161.0);
+    }
+
+    private int dailyEnergy(AppDb.Profile p) {
+        return (int)Math.round(restingEnergy(p)*p.activityFactor);
+    }
+
+    private void showHealthHome() {
+        screen="healthHome";
+        AppDb.Profile p=db.getProfile();
+        if(p==null){showProfileWizard(true);return;}
+        double[] totals=db.foodTotals(AppDb.day());
+        double burn=db.workoutCalories(AppDb.day());
+        int tdee=dailyEnergy(p);
+        begin("תזונה וכושר","מעקב אישי אחר אכילה ואימונים");
+        TextView calories=text(tdee+" קלוריות ליום (אומדן)",21,true);
+        calories.setTextColor(blue); calories.setGravity(Gravity.CENTER); body.addView(calories);
+        smallNote("הוצאה יומית משוערת לפי נוסחת Mifflin–St Jeor ורמת הפעילות שנבחרה.");
+        label("היום בתזונה");
+        TextView eaten=text(Math.round(totals[0])+" / "+tdee+" קלוריות",19,true);
+        eaten.setTextColor(green); eaten.setGravity(Gravity.CENTER); body.addView(eaten);
+        smallNote("חלבון שנרשם: "+String.format(Locale.US,"%.1f",totals[1])+" גרם");
+        addProgress(tdee<=0?0:(int)Math.min(100,totals[0]*100/tdee));
+        label("פעילות גופנית");
+        smallNote("אומדן הוצאה מאימונים שנרשמו היום: "+Math.round(burn)+" קלוריות.");
+        button("יומן תזונה יומי",()->showNutritionDiary());
+        button("הוספת מאכל",()->showFoodPicker());
+        button("הוספת מאכל אישי למאגר",()->addCustomFoodDialog());
+        button("רישום אימון חדש",()->showWorkoutEditor());
+        button("היסטוריית אימונים וגרף התקדמות",()->showWorkoutHistory());
+        button("עדכון פרופיל ונתוני גוף",()->showProfileWizard(false));
+        footer("בית",()->showHome(),"רענון",()->showHealthHome());
+        focusFirst();
+    }
+
+    private void showNutritionDiary() {
+        screen="nutritionDiary";
+        AppDb.Profile p=db.getProfile();
+        double[] totals=db.foodTotals(AppDb.day());
+        begin("יומן תזונה",hebrewDate(Calendar.getInstance()));
+        TextView summary=text(Math.round(totals[0])+" קלוריות · "+String.format(Locale.US,"%.1f",totals[1])+" גרם חלבון",18,true);
+        summary.setTextColor(blue); summary.setGravity(Gravity.CENTER); body.addView(summary);
+        if(p!=null) smallNote("יעד הוצאה יומי משוער: "+dailyEnergy(p)+" קלוריות (למעקב בלבד).");
+        label("מה נאכל היום");
+        ArrayList<AppDb.FoodLog> logs=db.getFoodLogs(AppDb.day());
+        if(logs.size()==0) smallNote("עדיין לא נרשמו מאכלים להיום.");
+        for(final AppDb.FoodLog log:logs) {
+            LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView info=text(log.name+" · "+Math.round(log.grams)+" גרם\n"+log.meal+" · "+Math.round(log.kcal)+" קק״ל · "+String.format(Locale.US,"%.1f",log.protein)+" ג׳ חלבון",13,false);
+            row.addView(info,new LinearLayout.LayoutParams(0,dp(55),1));
+            TextView remove=compactButton("הסרה",muted,()->{db.deleteFoodLog(log.id);showNutritionDiary();},false);
+            row.addView(remove,new LinearLayout.LayoutParams(dp(62),dp(38)));
+            row.setPadding(dp(5),dp(3),dp(5),dp(3)); row.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(5);body.addView(row,lp);
+        }
+        button("+ רישום מאכל",()->showFoodPicker());
+        button("הוספת מאכל אישי",()->addCustomFoodDialog());
+        footer("תזונה וכושר",()->showHealthHome(),"בית",()->showHome());
+        focusFirst();
+    }
+
+    private void showFoodPicker() {
+        screen="foodPicker";
+        begin("בחירת מאכל","חפש לפי שם או דפדף במאגר");
+        final EditText search=new EditText(this);
+        search.setSingleLine(true); search.setHint("הקלד שם מאכל"); search.setTextSize(15);
+        search.setTextColor(mainText()); search.setGravity(Gravity.RIGHT);
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        body.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
+        final LinearLayout results=new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL);
+        body.addView(results,new LinearLayout.LayoutParams(-1,-2));
+        Runnable refresh=()->{
+            results.removeAllViews();
+            ArrayList<AppDb.Food> foods=db.getFoods(search.getText().toString(),null);
+            int limit=Math.min(foods.size(),60);
+            if(limit==0) addChoiceButton(results,"לא נמצאו מאכלים. נסה חיפוש אחר.",()->{});
+            for(int i=0;i<limit;i++) {
+                final AppDb.Food food=foods.get(i);
+                addChoiceButton(results,food.name+"\n"+Math.round(food.kcal100)+" קק״ל · "+String.format(Locale.US,"%.1f",food.protein100)+" ג׳ חלבון ל-100 גרם",
+                    ()->showFoodAmountDialog(food));
+            }
+            if(foods.size()>limit) addChoiceButton(results,"הצג עוד תוצאות – צמצם את החיפוש",()->toast("הקלד עוד אותיות כדי לצמצם תוצאות."));
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) { refresh.run(); }
+            @Override public void afterTextChanged(Editable e) {}
+        });
+        refresh.run();
+        footer("חזרה",()->showNutritionDiary(),"מאכל אישי",()->addCustomFoodDialog());
+        focusFirst();
+    }
+
+    private void addChoiceButton(LinearLayout parent,String title,Runnable action) {
+        final TextView b=new TextView(this);
+        b.setText(title); b.setTextSize(14); b.setTextColor(mainText()); b.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        b.setPadding(dp(10),dp(7),dp(10),dp(7)); b.setMinHeight(dp(43));
+        b.setFocusable(true); b.setFocusableInTouchMode(false);
+        b.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        b.setOnFocusChangeListener((v,focused)->{
+            b.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+            b.setTextColor(focused?(isDark()?Color.WHITE:blue):mainText()); ensureVisible(v);
+        });
+        b.setOnClickListener(v->{if(action!=null)action.run();});
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(5);parent.addView(b,lp);
+    }
+
+    private void showFoodAmountDialog(final AppDb.Food food) {
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(10),dp(3),dp(10),0);
+        final EditText grams=new EditText(this);grams.setSingleLine(true);grams.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        grams.setHint("כמות בגרמים");grams.setText("100");box.addView(grams);
+        final Spinner meal=new Spinner(this);
+        meal.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"ארוחת בוקר","ארוחת צהריים","ארוחת ערב","ביניים"}));
+        box.addView(meal);
+        new AlertDialog.Builder(this).setTitle(food.name).setMessage(Math.round(food.kcal100)+" קק״ל ו-"+String.format(Locale.US,"%.1f",food.protein100)+" גרם חלבון ל-100 גרם")
+            .setView(box).setPositiveButton("הוספה",(d,w)->{
+                double g=parseDouble(grams.getText().toString(),0);
+                if(g<=0 || g>3000){toast("הזן כמות תקינה בגרמים");return;}
+                db.addFoodLog(AppDb.day(),meal.getSelectedItem().toString(),food,g);
+                showNutritionDiary();
+            }).setNegativeButton("ביטול",null).show();
+    }
+
+    private void addCustomFoodDialog() {
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(10),0,dp(10),0);
+        final EditText name=new EditText(this);name.setSingleLine(true);name.setHint("שם המאכל");box.addView(name);
+        final EditText kcal=new EditText(this);kcal.setSingleLine(true);kcal.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);kcal.setHint("קלוריות ל-100 גרם");box.addView(kcal);
+        final EditText protein=new EditText(this);protein.setSingleLine(true);protein.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);protein.setHint("חלבון בגרם ל-100 גרם");box.addView(protein);
+        new AlertDialog.Builder(this).setTitle("מאכל אישי חדש").setMessage("הכנס ערכים לפי תווית המוצר או מקור אמין, ל-100 גרם.")
+            .setView(box).setPositiveButton("שמירה",(d,w)->{
+                String n=name.getText().toString().trim();double k=parseDouble(kcal.getText().toString(),-1);double pr=parseDouble(protein.getText().toString(),-1);
+                if(n.length()==0||k<0||k>1000||pr<0||pr>100){toast("בדוק את שם המאכל והערכים");return;}
+                db.addCustomFood(n,"מאכלים אישיים",k,pr);
+                showFoodPicker();
+            }).setNegativeButton("ביטול",null).show();
+    }
+
+    private void showWorkoutEditor() {
+        screen="workoutEditor";
+        begin("רישום אימון","הוסף תרגילים והזן משקל, סטים וחזרות");
+        final EditText duration=numberField("משך האימון בדקות",workoutDurationDraft,false);
+        label("אופי האימון");
+        final Spinner intensity=new Spinner(this);
+        intensity.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"אימון משקולות רגיל","אימון מחזורי / עצים"}));
+        intensity.setSelection(workoutIntensityDraft);
+        body.addView(intensity,new LinearLayout.LayoutParams(-1,dp(42)));
+        label("התרגילים באימון");
+        if(workoutDraft.size()==0) smallNote("עדיין לא נוספו תרגילים.");
+        for(int i=0;i<workoutDraft.size();i++) {
+            final int idx=i; DraftExercise item=workoutDraft.get(i);
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView info=text(item.exercise.name+"\n"+item.weight+" ק״ג · "+item.sets+" סטים × "+item.reps+" חזרות",13,false);
+            row.addView(info,new LinearLayout.LayoutParams(0,dp(48),1));
+            row.addView(compactButton("הסר",muted,()->{workoutDraft.remove(idx);showWorkoutEditor();},false),new LinearLayout.LayoutParams(dp(62),dp(38)));
+            row.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(5);body.addView(row,lp);
+        }
+        button("+ הוספת תרגיל",()->{
+            workoutDurationDraft=duration.getText().toString();workoutIntensityDraft=intensity.getSelectedItemPosition();showExercisePicker();
+        });
+        button("שמירת האימון",()->{
+            workoutDurationDraft=duration.getText().toString();workoutIntensityDraft=intensity.getSelectedItemPosition();
+            saveWorkout();
+        });
+        smallNote("קלוריות האימון מחושבות בקירוב לפי משך, משקל הגוף ועצימות הפעילות. משקל העבודה, הסטים והחזרות משמשים לגרף ההתקדמות.");
+        footer("תזונה וכושר",()->showHealthHome(),"ביטול",()->{workoutDraft.clear();showHealthHome();});
+        focusFirst();
+    }
+
+    private void showExercisePicker() {
+        screen="exercisePicker";
+        begin("בחירת תרגיל","בחר תרגיל מתוך המאגר");
+        for(String category:db.getExerciseCategories()) {
+            if("הכל".equals(category))continue;
+            label(category);
+            for(final AppDb.Exercise ex:db.getExercises(category)) {
+                addChoiceButton(body,ex.name,()->showExerciseEntryDialog(ex));
+            }
+        }
+        footer("חזרה",()->showWorkoutEditor(),"בית",()->showHome());
+        focusFirst();
+    }
+
+    private void showExerciseEntryDialog(final AppDb.Exercise exercise) {
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(10),0,dp(10),0);
+        final EditText weight=new EditText(this);weight.setSingleLine(true);weight.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        weight.setHint("משקל בקילוגרמים (0 לתרגיל גוף)");weight.setText("0");box.addView(weight);
+        final EditText sets=new EditText(this);sets.setSingleLine(true);sets.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);sets.setHint("מספר סטים");sets.setText("3");box.addView(sets);
+        final EditText reps=new EditText(this);reps.setSingleLine(true);reps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);reps.setHint("חזרות בכל סט");reps.setText("10");box.addView(reps);
+        new AlertDialog.Builder(this).setTitle(exercise.name).setView(box).setPositiveButton("הוספה",(d,w)->{
+            double kg=parseDouble(weight.getText().toString(),0);int s=parseInt(sets.getText().toString(),0);int r=parseInt(reps.getText().toString(),0);
+            if(kg<0||kg>600||s<1||s>30||r<1||r>200){toast("בדוק משקל, סטים וחזרות");return;}
+            workoutDraft.add(new DraftExercise(exercise,kg,s,r));showWorkoutEditor();
+        }).setNegativeButton("ביטול",(d,w)->showExercisePicker()).show();
+    }
+
+    private void saveWorkout() {
+        AppDb.Profile profile=db.getProfile();
+        int minutes=parseInt(workoutDurationDraft,0);
+        if(profile==null){showProfileWizard(true);return;}
+        if(minutes<1||minutes>600||workoutDraft.size()==0){toast("הזן משך אימון והוסף לפחות תרגיל אחד");return;}
+        double averageMet=0;
+        for(DraftExercise e:workoutDraft)averageMet+=e.exercise.met;
+        averageMet/=workoutDraft.size();
+        double met=workoutIntensityDraft==1?Math.max(5.8,averageMet):averageMet;
+        double kcal=met*profile.weightKg*(minutes/60.0);
+        long workout=db.addWorkout(AppDb.day(),minutes,met,kcal);
+        if(workout<0){toast("לא ניתן לשמור את האימון");return;}
+        for(DraftExercise e:workoutDraft)db.addWorkoutItem(workout,e.exercise,e.weight,e.sets,e.reps);
+        workoutDraft.clear();workoutDurationDraft="45";workoutIntensityDraft=0;
+        new AlertDialog.Builder(this).setTitle("האימון נשמר")
+            .setMessage("משך: "+minutes+" דקות\nהוצאה משוערת: "+Math.round(kcal)+" קלוריות")
+            .setPositiveButton("המשך",(d,w)->showHealthHome()).show();
+    }
+
+    private void showWorkoutHistory() {
+        screen="workoutHistory";
+        begin("היסטוריית אימונים","אימונים שנרשמו במכשיר");
+        ArrayList<AppDb.Workout> workouts=db.getWorkouts();
+        if(workouts.size()==0) smallNote("עדיין לא נרשמו אימונים.");
+        for(AppDb.Workout w:workouts) {
+            button(w.day+" · "+w.durationMinutes+" דקות · "+Math.round(w.kcal)+" קק״ל (אומדן)",
+                ()->toast("האימון נשמר עם פירוט התרגילים והעומסים."));
+        }
+        button("גרף התקדמות לפי תרגיל",()->showExerciseProgressPicker());
+        footer("תזונה וכושר",()->showHealthHome(),"בית",()->showHome());
+        focusFirst();
+    }
+
+    private void showExerciseProgressPicker() {
+        screen="exerciseProgressPicker";
+        begin("גרף התקדמות","בחר תרגיל להצגת שינוי במשקל העבודה");
+        for(String category:db.getExerciseCategories()) {
+            if("הכל".equals(category))continue;
+            label(category);
+            for(final AppDb.Exercise ex:db.getExercises(category)) {
+                addChoiceButton(body,ex.name,()->showExerciseChart(ex));
+            }
+        }
+        footer("היסטוריה",()->showWorkoutHistory(),"בית",()->showHome());
+        focusFirst();
+    }
+
+    private void showExerciseChart(AppDb.Exercise exercise) {
+        screen="exerciseChart";
+        ArrayList<AppDb.ExercisePoint> points=db.getExerciseHistory(exercise.id);
+        begin(exercise.name,"משקל עבודה מרבי בכל אימון (ק״ג)");
+        ProgressChartView chart=new ProgressChartView(this,points);
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(180));cp.bottomMargin=dp(8);
+        body.addView(chart,cp);
+        if(points.size()==0) smallNote("אין עדיין נתוני אימון לתרגיל זה.");
+        else {
+            AppDb.ExercisePoint first=points.get(0),last=points.get(points.size()-1);
+            smallNote("אימון ראשון: "+first.maxWeight+" ק״ג · אימון אחרון: "+last.maxWeight+" ק״ג");
+            smallNote("נפח אחרון (משקל × סטים × חזרות): "+Math.round(last.volume));
+        }
+        footer("בחירת תרגיל",()->showExerciseProgressPicker(),"היסטוריה",()->showWorkoutHistory());
+        focusFirst();
     }
 
     private void showToday(final String date,final boolean readOnly) {
@@ -631,14 +969,21 @@ public class MainActivity extends android.app.Activity {
     private void toast(String value) { Toast.makeText(this,value,Toast.LENGTH_LONG).show(); }
 
     @Override public void onBackPressed() {
+        if(mandatoryProfile){toast("יש להשלים את הפרופיל כדי להמשיך.");return;}
         if("category".equals(screen)){showCategories();return;}
         if("historyDetail".equals(screen)){showHistory();return;}
+        if("healthHome".equals(screen)||"nutritionDiary".equals(screen)||"workoutHistory".equals(screen)||"profile".equals(screen)){showHealthHome();return;}
+        if("foodPicker".equals(screen)){showNutritionDiary();return;}
+        if("workoutEditor".equals(screen)){workoutDraft.clear();showHealthHome();return;}
+        if("exercisePicker".equals(screen)){showWorkoutEditor();return;}
+        if("exerciseProgressPicker".equals(screen)){showWorkoutHistory();return;}
+        if("exerciseChart".equals(screen)){showExerciseProgressPicker();return;}
         if("today".equals(screen)||"categories".equals(screen)||"reminders".equals(screen)||"history".equals(screen)||"stats".equals(screen)||"settings".equals(screen)){showHome();return;}
         super.onBackPressed();
     }
 
     @Override public boolean onKeyDown(int keyCode,KeyEvent event) {
-        if(keyCode==KeyEvent.KEYCODE_SOFT_LEFT) { showHome(); return true; }
+        if(keyCode==KeyEvent.KEYCODE_SOFT_LEFT) { if(mandatoryProfile){toast("יש להשלים את הפרופיל.");return true;} showHome(); return true; }
         if(keyCode==KeyEvent.KEYCODE_SOFT_RIGHT) { onBackPressed(); return true; }
         View focused=getCurrentFocus();
         if(focused instanceof EditText) return super.onKeyDown(keyCode,event);
