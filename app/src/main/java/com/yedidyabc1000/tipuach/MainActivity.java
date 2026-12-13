@@ -280,15 +280,15 @@ public class MainActivity extends android.app.Activity {
         greeting.setSingleLine(true);
         greeting.setTextScaleX(0.96f);
         greeting.setPadding(0,0,0,0);
-        body.addView(greeting,new LinearLayout.LayoutParams(-1,dp(36)));
+        body.addView(greeting,new LinearLayout.LayoutParams(-1,dp(32)));
         TextView date=text(hebrewDate(Calendar.getInstance()),11,false);
         date.setTextColor(secondaryText()); date.setGravity(Gravity.CENTER);
         date.setPadding(0,0,0,0);
-        body.addView(date,new LinearLayout.LayoutParams(-1,dp(17)));
+        body.addView(date,new LinearLayout.LayoutParams(-1,dp(15)));
         TextView count=text(overall+"% · "+s[0]+"/"+s[1]+" משימות הושלמו",12,true);
         count.setTextColor(secondaryText()); count.setGravity(Gravity.CENTER);
         count.setPadding(0,0,0,0);
-        body.addView(count,new LinearLayout.LayoutParams(-1,dp(19)));
+        body.addView(count,new LinearLayout.LayoutParams(-1,dp(17)));
         addHomeDomainGrid(domains);
         focusFirst();
         if(pageScroll!=null) pageScroll.postDelayed(()->checkTaskWindows(),220);
@@ -297,9 +297,9 @@ public class MainActivity extends android.app.Activity {
     private void addHomeDomainGrid(int[] values) {
         float density=getResources().getDisplayMetrics().density;
         int screenHeightDp=(int)(getResources().getDisplayMetrics().heightPixels/density);
-        int gridHeightDp=Math.max(150,Math.min(285,screenHeightDp-145));
+        int gridHeightDp=Math.max(100,Math.min(260,screenHeightDp-160));
         int rowHeightDp=gridHeightDp/2;
-        int ringSizeDp=Math.max(44,Math.min(76,rowHeightDp-14));
+        int ringSizeDp=Math.max(42,Math.min(72,rowHeightDp-12));
         LinearLayout grid=new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
         grid.setGravity(Gravity.CENTER);
