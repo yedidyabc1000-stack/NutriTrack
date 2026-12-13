@@ -48,7 +48,7 @@ public class ProgressChartView extends View {
         }
         float step=points.size()==1?0:(right-left)/(points.size()-1);
         Path path=new Path();
-        paint.setColor(Color.rgb(47,105,151));
+        paint.setColor(Color.rgb(40,105,199));
         paint.setStrokeWidth(d(2.5f));
         paint.setStyle(Paint.Style.STROKE);
         for(int i=0;i<points.size();i++) {
@@ -58,7 +58,7 @@ public class ProgressChartView extends View {
         }
         canvas.drawPath(path,paint);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.rgb(44,151,103));
+        paint.setColor(Color.rgb(39,166,107));
         for(int i=0;i<points.size();i++) {
             float x=points.size()==1?(left+right)/2:left+i*step;
             float y=bottom-(float)(points.get(i).maxWeight/max)*(bottom-top);

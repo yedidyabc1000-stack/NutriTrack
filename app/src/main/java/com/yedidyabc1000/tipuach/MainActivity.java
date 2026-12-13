@@ -53,11 +53,11 @@ public class MainActivity extends android.app.Activity {
     private String screen = "home";
     private long selectedCategory = -1;
     private String historyDate = AppDb.day();
-    private int blue = Color.rgb(47, 105, 151);
-    private int green = Color.rgb(44, 151, 103);
-    private int textColor = Color.rgb(37, 52, 67);
-    private int muted = Color.rgb(105, 119, 132);
-    private int bgColor() { return isDark()?Color.rgb(28,34,41):Color.rgb(242,246,249); }
+    private int blue = Color.rgb(40, 105, 199);
+    private int green = Color.rgb(39, 166, 107);
+    private int textColor = Color.rgb(38, 52, 71);
+    private int muted = Color.rgb(111, 126, 143);
+    private int bgColor() { return isDark()?Color.rgb(28,34,41):Color.rgb(244,247,251); }
     private int panelColor() { return isDark()?Color.rgb(43,51,60):Color.WHITE; }
     private int mainText() { return isDark()?Color.rgb(239,243,247):textColor; }
     private int secondaryText() { return isDark()?Color.rgb(183,194,204):muted; }
@@ -68,8 +68,8 @@ public class MainActivity extends android.app.Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         if (Build.VERSION.SDK_INT>=21) {
-            getWindow().setStatusBarColor(Color.rgb(34,77,111));
-            getWindow().setNavigationBarColor(Color.rgb(34,77,111));
+            getWindow().setStatusBarColor(Color.rgb(35,82,151));
+            getWindow().setNavigationBarColor(Color.rgb(35,82,151));
         }
         db = new AppDb(this);
         scheduleSavedReminders();
@@ -81,7 +81,7 @@ public class MainActivity extends android.app.Activity {
     private void begin(String title,String subtitle) {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(10),dp(7),dp(10),dp(6));
+        root.setPadding(dp(12),dp(9),dp(12),dp(8));
         root.setBackgroundColor(bgColor());
         setContentView(root);
 
@@ -140,14 +140,14 @@ public class MainActivity extends android.app.Activity {
     }
 
     private GradientDrawable buttonBackground(int color,int stroke) {
-        GradientDrawable g=new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(11)); g.setStroke(dp(1),stroke); return g;
+        GradientDrawable g=new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(15)); g.setStroke(dp(1),stroke); return g;
     }
 
     private GradientDrawable focusBackground() {
         GradientDrawable g=new GradientDrawable();
         g.setColor(isDark()?Color.rgb(54,78,98):Color.rgb(225,241,252));
-        g.setCornerRadius(dp(11));
-        g.setStroke(dp(3),Color.rgb(34,126,190));
+        g.setCornerRadius(dp(15));
+        g.setStroke(dp(3),Color.rgb(40,105,199));
         return g;
     }
 
@@ -176,7 +176,7 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void label(String value) {
-        TextView t=text(value,15,true); t.setPadding(dp(2),dp(10),dp(2),dp(4));
+        TextView t=text(value,15,true); t.setTextColor(isDark()?mainText():Color.rgb(57,79,103)); t.setPadding(dp(2),dp(12),dp(2),dp(5));
         body.addView(t,new LinearLayout.LayoutParams(-1,-2));
     }
 
@@ -207,14 +207,14 @@ public class MainActivity extends android.app.Activity {
         screen="home";
         int[] s=db.summary(AppDb.day());
         int pct=s[1]==0?0:(s[0]*100/s[1]);
-        begin("היום שלי","שגרת טיפוח, למידה והרגלים אישיים");
-        TextView date=text(hebrewDate(Calendar.getInstance()),13,false); date.setTextColor(secondaryText());
-        body.addView(date);
-        TextView number=text(pct+"% הושלמו היום",25,true); number.setTextColor(pct>=80?green:blue);
-        number.setGravity(Gravity.CENTER); number.setPadding(0,dp(12),0,dp(3)); body.addView(number,new LinearLayout.LayoutParams(-1,-2));
-        TextView count=text(s[0]+" מתוך "+s[1]+" פעולות הושלמו",13,false); count.setTextColor(secondaryText()); count.setGravity(Gravity.CENTER);
-        body.addView(count,new LinearLayout.LayoutParams(-1,-2));
-        addProgress(pct);
+        begin("היום שלי","שגרה אישית · למידה · התקדמות");
+        TextView date=text(hebrewDate(Calendar.getInstance()),13,false);
+        date.setTextColor(secondaryText()); date.setGravity(Gravity.CENTER);
+        body.addView(date,new LinearLayout.LayoutParams(-1,dp(27)));
+        addCircularProgress(pct);
+        TextView count=text(s[0]+" מתוך "+s[1]+" פעולות הושלמו",14,true);
+        count.setTextColor(secondaryText()); count.setGravity(Gravity.CENTER);
+        body.addView(count,new LinearLayout.LayoutParams(-1,dp(30)));
         label("הפעולות שלך");
         button("דוח יומי  ·  סימון משימות",()->showToday(AppDb.day(),false));
         button("תזונה וכושר",()->showHealthHome());
@@ -239,11 +239,144 @@ public class MainActivity extends android.app.Activity {
         View remain=new View(this); track.addView(remain,new LinearLayout.LayoutParams(0,-1,Math.max(1,100-Math.max(0,Math.min(100,percent)))));
     }
 
+    private void addCircularProgress(int percent) {
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(8),dp(8),dp(8),dp(8));
+        card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(65,76,88):Color.rgb(229,236,243)));
+        CircleProgressView ring=new CircleProgressView(this,Math.max(0,Math.min(100,percent)),"הושלמו");
+        card.addView(ring,new LinearLayout.LayoutParams(dp(148),dp(148)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(5); lp.bottomMargin=dp(3);
+        body.addView(card,lp);
+    }
+
+    private int blendColor(int start,int end,double amount) {
+        double t=Math.max(0,Math.min(1,amount));
+        int r=(int)(Color.red(start)+(Color.red(end)-Color.red(start))*t);
+        int g=(int)(Color.green(start)+(Color.green(end)-Color.green(start))*t);
+        int b=(int)(Color.blue(start)+(Color.blue(end)-Color.blue(start))*t);
+        return Color.rgb(r,g,b);
+    }
+
+    private int macroColor(double amount,double target) {
+        double ratio=target<=0?0:amount/target;
+        if(ratio<=1.0) return blendColor(Color.rgb(40,105,199),green,ratio);
+        return blendColor(green,Color.rgb(225,82,82),Math.min(1.0,(ratio-1.0)/0.5));
+    }
+
+    private void addNutritionCards(double[] totals,int calorieTarget,double proteinTarget) {
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
+        rowLp.topMargin=dp(5); rowLp.bottomMargin=dp(7);
+        body.addView(row,rowLp);
+        View calories=macroCard("קלוריות",totals[0],calorieTarget,"קק״ל",Color.rgb(239,245,255));
+        View protein=macroCard("חלבון",totals[1],proteinTarget,"ג׳",Color.rgb(237,248,242));
+        row.addView(calories,new LinearLayout.LayoutParams(0,dp(133),1));
+        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,dp(133),1);
+        second.leftMargin=dp(7); row.addView(protein,second);
+    }
+
+    private View macroCard(String title,double value,double target,String unit,int tint) {
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10),dp(9),dp(10),dp(8));
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackgroundDrawable(buttonBackground(isDark()?panelColor():tint,isDark()?Color.rgb(72,85,98):Color.rgb(222,231,240)));
+        TextView heading=text(title,13,true);
+        heading.setTextColor(secondaryText());
+        card.addView(heading,new LinearLayout.LayoutParams(-1,dp(22)));
+        TextView number=text(Math.round(value)+" "+unit,21,true);
+        number.setTextColor(macroColor(value,target));
+        number.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        card.addView(number,new LinearLayout.LayoutParams(-1,dp(35)));
+        TextView targetText=text("מתוך "+Math.round(target)+" "+unit,11,false);
+        targetText.setTextColor(secondaryText());
+        card.addView(targetText,new LinearLayout.LayoutParams(-1,dp(22)));
+        LinearLayout track=new LinearLayout(this);
+        track.setOrientation(LinearLayout.HORIZONTAL);
+        track.setBackgroundDrawable(buttonBackground(isDark()?Color.rgb(62,72,82):Color.rgb(222,231,240),isDark()?Color.rgb(62,72,82):Color.rgb(222,231,240)));
+        track.setClipToOutline(true);
+        track.setPadding(0,0,0,0);
+        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(8));
+        trackLp.topMargin=dp(5);
+        card.addView(track,trackLp);
+        double ratio=target<=0?0:value/target;
+        float fill=(float)Math.max(0,Math.min(1,ratio));
+        View filled=new View(this);
+        filled.setBackgroundDrawable(buttonBackground(macroColor(value,target),macroColor(value,target)));
+        track.addView(filled,new LinearLayout.LayoutParams(0,-1,fill));
+        View rest=new View(this);
+        track.addView(rest,new LinearLayout.LayoutParams(0,-1,1f-fill));
+        return card;
+    }
+
+    private void addMacroSummaryRow(double fat,double fatTarget,double carbs,double carbsTarget) {
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(7);
+        body.addView(row,lp);
+        row.addView(macroSummaryCard("שומן",fat,fatTarget),new LinearLayout.LayoutParams(0,dp(58),1));
+        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,dp(58),1);
+        second.leftMargin=dp(7);
+        row.addView(macroSummaryCard("פחמימות",carbs,carbsTarget),second);
+    }
+
+    private View macroSummaryCard(String name,double amount,double target) {
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(9),dp(4),dp(9),dp(4));
+        card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(225,232,240)));
+        TextView title=text(name,11,true);
+        title.setTextColor(secondaryText());
+        card.addView(title);
+        TextView value=text(String.format(Locale.US,"%.0f / %.0f ג׳",amount,target),14,true);
+        value.setTextColor(macroColor(amount,target));
+        card.addView(value);
+        return card;
+    }
+
+    private String fitnessGoal() {
+        return db.setting("fitness_goal","maintain");
+    }
+
+    private String fitnessGoalLabel() {
+        String goal=fitnessGoal();
+        if("muscle_gain".equals(goal)) return "עלייה במסת שריר";
+        if("cut".equals(goal)) return "חיטוב";
+        return "שמירה על המצב";
+    }
+
+    private int calorieTarget(AppDb.Profile profile) {
+        int tdee=dailyEnergy(profile);
+        if("muscle_gain".equals(fitnessGoal())) return tdee+200;
+        if("cut".equals(fitnessGoal())) return (int)Math.max(restingEnergy(profile),tdee-300);
+        return tdee;
+    }
+
+    private double proteinTarget(AppDb.Profile profile) {
+        double factor="maintain".equals(fitnessGoal())?1.6:1.8;
+        return profile.weightKg*factor;
+    }
+
+    private double fatTarget(AppDb.Profile profile) {
+        return calorieTarget(profile)*0.25/9.0;
+    }
+
+    private double carbTarget(AppDb.Profile profile) {
+        double remaining=calorieTarget(profile)-proteinTarget(profile)*4.0-fatTarget(profile)*9.0;
+        return Math.max(0,remaining/4.0);
+    }
+
     private void showProfileWizard(final boolean firstTime) {
         screen="profile";
         mandatoryProfile=firstTime;
         AppDb.Profile old=db.getProfile();
-        begin(firstTime?"ברוך הבא – הגדרת פרופיל":"פרופיל אישי","הזן נתונים כדי להציג אומדן הוצאה קלורית יומית");
+        begin(firstTime?"ברוך הבא – הגדרת פרופיל":"פרופיל אישי","מגדירים את הנתונים ואת המטרה האישית");
         label("נתונים אישיים");
         final Spinner sex=new Spinner(this);
         sex.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"גבר","אישה"}));
@@ -253,7 +386,20 @@ public class MainActivity extends android.app.Activity {
         final EditText age=numberField("גיל בשנים",old==null?"":String.valueOf(old.age),false);
         final EditText height=numberField("גובה בסנטימטרים",old==null?"":String.valueOf(old.heightCm),true);
         final EditText weight=numberField("משקל בקילוגרמים",old==null?"":String.valueOf(old.weightKg),true);
-        final EditText waist=numberField("היקף מותניים בסנטימטרים – מדד הצי האמריקאי (רשות)",old==null||old.waistCm<=0?"":String.valueOf(old.waistCm),true);
+        final EditText waist=numberField("היקף מותניים בסנטימטרים – רשות",old==null||old.waistCm<=0?"":String.valueOf(old.waistCm),true);
+
+        label("המטרה שלך");
+        final String[] goalCodes={"maintain","muscle_gain","cut"};
+        final String[] goalNames={"שמירה על המצב הנוכחי","עלייה במסת שריר","חיטוב"};
+        final Spinner goal=new Spinner(this);
+        goal.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,goalNames));
+        String savedGoal=fitnessGoal();
+        int goalIndex=0;
+        for(int i=0;i<goalCodes.length;i++) if(goalCodes[i].equals(savedGoal)) goalIndex=i;
+        goal.setSelection(goalIndex);
+        body.addView(goal,new LinearLayout.LayoutParams(-1,dp(44)));
+        smallNote("היעדים הקלוריים והחלבון יחושבו לפי המטרה שתבחר. ניתן לשנות אותה בהמשך.");
+
         label("רמת פעילות יומיומית");
         final String[] activityNames={"מעט מאוד – רוב היום בישיבה","פעילות קלה – הליכות קצרות","פעילות בינונית – תנועה קבועה","פעילות גבוהה – יום פעיל","פעילות גבוהה מאוד"};
         final double[] factors={1.20,1.375,1.55,1.725,1.90};
@@ -264,8 +410,8 @@ public class MainActivity extends android.app.Activity {
             activity.setSelection(selected);
         }
         body.addView(activity,new LinearLayout.LayoutParams(-1,dp(44)));
-        smallNote("ההוצאה הקלורית היא אומדן לפי גיל, גובה, משקל ורמת פעילות. היא אינה מדידה רפואית.");
-        smallNote("מדד המותניים הוא שלב סינון נפרד לפי מדריך הצי; הוא אינו אחוז שומן ואינו משמש לחישוב הקלוריות.");
+        smallNote("ההוצאה הקלורית היא אומדן לפי גיל, גובה, משקל ורמת פעילות; אינה מדידה.");
+        smallNote("יחס מותניים/גובה הוא מדד סינון נפרד, ואינו משמש לחישוב הקלוריות.");
         button(firstTime?"שמירת הפרופיל והמשך":"שמירת שינויים",()->{
             int a=parseInt(age.getText().toString(),0);
             double h=parseDouble(height.getText().toString(),0);
@@ -277,6 +423,7 @@ public class MainActivity extends android.app.Activity {
                 return;
             }
             db.saveProfile(sex.getSelectedItemPosition()==0?"male":"female",a,h,w,wa,factors[idx],activityNames[idx]);
+            db.setSetting("fitness_goal",goalCodes[goal.getSelectedItemPosition()]);
             mandatoryProfile=false;
             showHealthHome();
         });
@@ -321,23 +468,23 @@ public class MainActivity extends android.app.Activity {
         double[] totals=db.foodTotals(AppDb.day());
         double burn=db.workoutCalories(AppDb.day());
         int tdee=dailyEnergy(p);
-        begin("תזונה וכושר","מעקב אישי אחר אכילה ואימונים");
-        TextView calories=text(tdee+" קלוריות ליום (אומדן)",21,true);
-        calories.setTextColor(blue); calories.setGravity(Gravity.CENTER); body.addView(calories);
-        smallNote("הוצאה יומית משוערת לפי נוסחת Mifflin–St Jeor ורמת הפעילות שנבחרה.");
+        int kcalTarget=calorieTarget(p);
+        double protein=proteinTarget(p),fat=fatTarget(p),carbs=carbTarget(p);
+        begin("תזונה וכושר",fitnessGoalLabel()+" · היעדים היומיים שלך");
+        TextView energy=text("הוצאה יומית משוערת: "+tdee+" קק״ל",14,true);
+        energy.setTextColor(blue); energy.setGravity(Gravity.CENTER);
+        body.addView(energy,new LinearLayout.LayoutParams(-1,dp(32)));
+        smallNote("יעד אכילה: "+kcalTarget+" קק״ל · מבוסס על אומדן ההוצאה היומית והמטרה שנבחרה.");
+        label("ההתקדמות התזונתית היום");
+        addNutritionCards(totals,kcalTarget,protein);
+        addMacroSummaryRow(totals[2],fat,totals[3],carbs);
+        if(totals[4]>0) smallNote("חלק מהרישומים הישנים אינם כוללים נתוני שומן ופחמימות.");
+        smallNote("נתוני המאכלים הם אומדנים כלליים; למזון ארוז עדיף להשתמש בתווית.");
         if(p.waistCm>0 && p.heightCm>0) {
             double ratio=Math.floor((p.waistCm/p.heightCm)*10000.0)/10000.0;
-            TextView navy=text("מדד הצי האמריקאי – יחס מותניים/גובה: "+String.format(Locale.US,"%.4f",ratio),14,true);
+            TextView navy=text("יחס מותניים/גובה: "+String.format(Locale.US,"%.4f",ratio),13,true);
             navy.setTextColor(ratio<0.55?green:blue); body.addView(navy);
-            smallNote(ratio<0.55?"היחס נמוך מסף 0.55 בשלב הסינון במדריך הצי האמריקאי.":"היחס מגיע לסף 0.55; במדריך הצי זה מפנה לשלב חישוב נוסף לפי טבלאות.");
         }
-        label("היום בתזונה");
-        TextView eaten=text(Math.round(totals[0])+" / "+tdee+" קלוריות",19,true);
-        eaten.setTextColor(green); eaten.setGravity(Gravity.CENTER); body.addView(eaten);
-        smallNote("חלבון: "+String.format(Locale.US,"%.1f",totals[1])+" ג׳ · שומן: "+String.format(Locale.US,"%.1f",totals[2])+" ג׳ · פחמימות: "+String.format(Locale.US,"%.1f",totals[3])+" ג׳");
-        if(totals[4]>0) smallNote("יש רישומי מזון ישנים שחסרים בהם ערכי שומן ופחמימות.");
-        smallNote("ערכי המאכלים הם ממוצעים כלליים ל-100 גרם; במוצר ארוז עדיף להקליד ערכי תווית.");
-        addProgress(tdee<=0?0:(int)Math.min(100,totals[0]*100/tdee));
         label("פעילות גופנית");
         smallNote("אומדן הוצאה מאימונים שנרשמו היום: "+Math.round(burn)+" קלוריות.");
         button("יומן תזונה יומי",()->showNutritionDiary());
@@ -345,7 +492,7 @@ public class MainActivity extends android.app.Activity {
         button("הוספת מאכל אישי למאגר",()->addCustomFoodDialog());
         button("רישום אימון חדש",()->showWorkoutEditor());
         button("היסטוריית אימונים וגרף התקדמות",()->showWorkoutHistory());
-        button("עדכון פרופיל ונתוני גוף",()->showProfileWizard(false));
+        button("עדכון פרופיל ומטרה אישית",()->showProfileWizard(false));
         footer("בית",()->showHome(),"רענון",()->showHealthHome());
         focusFirst();
     }
@@ -355,11 +502,15 @@ public class MainActivity extends android.app.Activity {
         AppDb.Profile p=db.getProfile();
         double[] totals=db.foodTotals(AppDb.day());
         begin("יומן תזונה",hebrewDate(Calendar.getInstance()));
-        TextView summary=text(Math.round(totals[0])+" קלוריות · "+String.format(Locale.US,"%.1f",totals[1])+" ג׳ חלבון",17,true);
-        summary.setTextColor(blue); summary.setGravity(Gravity.CENTER); body.addView(summary);
-        smallNote("שומן: "+String.format(Locale.US,"%.1f",totals[2])+" ג׳ · פחמימות: "+String.format(Locale.US,"%.1f",totals[3])+" ג׳");
+        if(p!=null) {
+            addNutritionCards(totals,calorieTarget(p),proteinTarget(p));
+            addMacroSummaryRow(totals[2],fatTarget(p),totals[3],carbTarget(p));
+            smallNote("יעד יומי: "+calorieTarget(p)+" קלוריות · "+Math.round(proteinTarget(p))+" גרם חלבון · "+fitnessGoalLabel()+".");
+        } else {
+            TextView summary=text(Math.round(totals[0])+" קלוריות · "+String.format(Locale.US,"%.1f",totals[1])+" ג׳ חלבון",17,true);
+            summary.setTextColor(blue); summary.setGravity(Gravity.CENTER); body.addView(summary);
+        }
         if(totals[4]>0) smallNote("חלק מהרישומים הישנים עדיין ללא נתוני שומן ופחמימות.");
-        if(p!=null) smallNote("יעד הוצאה יומי משוער: "+dailyEnergy(p)+" קלוריות (למעקב בלבד).");
         label("מה נאכל היום");
         ArrayList<AppDb.FoodLog> logs=db.getFoodLogs(AppDb.day());
         if(logs.size()==0) smallNote("עדיין לא נרשמו מאכלים להיום.");
@@ -370,8 +521,9 @@ public class MainActivity extends android.app.Activity {
             row.addView(info,new LinearLayout.LayoutParams(0,dp(68),1));
             TextView remove=compactButton("הסרה",muted,()->{db.deleteFoodLog(log.id);showNutritionDiary();},false);
             row.addView(remove,new LinearLayout.LayoutParams(dp(62),dp(38)));
-            row.setPadding(dp(5),dp(3),dp(5),dp(3)); row.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(5);body.addView(row,lp);
+            row.setPadding(dp(8),dp(5),dp(8),dp(5));
+            row.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(225,232,240)));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);body.addView(row,lp);
         }
         button("+ רישום מאכל",()->showFoodPicker());
         button("הוספת מאכל אישי",()->addCustomFoodDialog());
@@ -589,10 +741,12 @@ public class MainActivity extends android.app.Activity {
 
     private void showToday(final String date,final boolean readOnly) {
         screen=readOnly?"historyDetail":"today"; historyDate=date;
-        int[] s=db.summary(date); int pct=s[1]==0?0:s[0]*100/s[1];
+        int[] s=db.summary(date); int pct=s[1]==0?0:(s[0]*100/s[1]);
         begin(readOnly?"דוח היסטורי":"הדוח היומי",date+"  ·  "+s[0]+"/"+s[1]+" הושלמו");
-        TextView summary=text(pct+"% השלמה",20,true); summary.setTextColor(pct>=80?green:blue); body.addView(summary);
-        addProgress(pct);
+        addCircularProgress(pct);
+        TextView summary=text(pct+"% השלמה",16,true);
+        summary.setTextColor(macroColor(pct,100)); summary.setGravity(Gravity.CENTER);
+        body.addView(summary,new LinearLayout.LayoutParams(-1,dp(28)));
         ArrayList<AppDb.Category> categories=db.getCategories();
         for(AppDb.Category c:categories) {
             ArrayList<AppDb.Task> tasks=db.getTasks(c.id); boolean has=false;
