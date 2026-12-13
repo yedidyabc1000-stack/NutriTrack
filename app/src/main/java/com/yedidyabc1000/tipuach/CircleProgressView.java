@@ -6,6 +6,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
@@ -32,13 +34,15 @@ public class CircleProgressView extends View {
         label=caption==null?"":caption;
         trackPaint.setStyle(Paint.Style.STROKE);
         trackPaint.setStrokeCap(Paint.Cap.ROUND);
-        trackPaint.setColor(Color.rgb(226,233,241));
+        int trackBase=tintColor==0?Color.rgb(226,233,241):tintColor;
+        trackPaint.setColor(tintColor==0?trackBase:Color.argb(48,Color.red(trackBase),Color.green(trackBase),Color.blue(trackBase)));
         progressPaint.setStyle(Paint.Style.STROKE);
         progressPaint.setStrokeCap(Paint.Cap.ROUND);
-        percentPaint.setColor(Color.rgb(38,52,71));
+        percentPaint.setColor(tintColor==0?Color.rgb(38,52,71):tintColor);
         percentPaint.setTextAlign(Paint.Align.CENTER);
         percentPaint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        labelPaint.setColor(Color.rgb(111,126,143));
+        int labelBase=tintColor==0?Color.rgb(111,126,143):tintColor;
+        labelPaint.setColor(tintColor==0?labelBase:Color.argb(220,Color.red(labelBase),Color.green(labelBase),Color.blue(labelBase)));
         labelPaint.setTextAlign(Paint.Align.CENTER);
         setLayerType(View.LAYER_TYPE_SOFTWARE,null);
     }
@@ -70,19 +74,29 @@ public class CircleProgressView extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float width=getWidth(),height=getHeight();
-        float stroke=Math.max(d(4),Math.min(d(10),width*0.075f));
+        float stroke=Math.max(d(5),Math.min(d(10),width*0.095f));
         float radius=Math.min(width,height)/2f-stroke/2f-d(4);
         float cx=width/2f,cy=height/2f;
         trackPaint.setStrokeWidth(stroke);
         progressPaint.setStrokeWidth(stroke);
         arcBounds.set(cx-radius,cy-radius,cx+radius,cy+radius);
         canvas.drawArc(arcBounds,-90,360,false,trackPaint);
-        progressPaint.setColor(progressColor(animated));
+        int arcColor=progressColor(animated);
+        progressPaint.setColor(arcColor);
+        if(tintColor!=0) {
+            int light=Color.rgb(
+                (int)(Color.red(tintColor)+(255-Color.red(tintColor))*0.28f),
+                (int)(Color.green(tintColor)+(255-Color.green(tintColor))*0.28f),
+                (int)(Color.blue(tintColor)+(255-Color.blue(tintColor))*0.28f));
+            progressPaint.setShader(new LinearGradient(cx-radius,cy-radius,cx+radius,cy+radius,
+                light,tintColor,Shader.TileMode.CLAMP));
+        } else progressPaint.setShader(null);
         if(animated>0.1f) canvas.drawArc(arcBounds,-90,360*animated/100f,false,progressPaint);
         boolean compact=width<d(92);
-        percentPaint.setTextSize(compact?d(13):d(27));
+        percentPaint.setColor(tintColor==0?Color.rgb(38,52,71):tintColor);
+        percentPaint.setTextSize(compact?d(14):d(27));
         canvas.drawText(Math.round(animated)+"%",cx,cy+d(compact?4:8),percentPaint);
-        labelPaint.setTextSize(compact?d(8):d(10));
-        canvas.drawText(label,cx,cy+d(compact?17:27),labelPaint);
+        labelPaint.setTextSize(compact?d(9):d(10));
+        canvas.drawText(label,cx,cy+d(compact?18:27),labelPaint);
     }
 }
