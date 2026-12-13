@@ -19,6 +19,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -34,6 +35,8 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.HashSet;
+import java.util.Set;
 
 public class MainActivity extends android.app.Activity {
     private AppDb db;
@@ -45,6 +48,9 @@ public class MainActivity extends android.app.Activity {
     private String workoutDurationDraft="45";
     private int workoutIntensityDraft=0;
     private final ArrayList<DraftExercise> workoutDraft=new ArrayList<DraftExercise>();
+    private int pendingTodayScrollY=-1;
+    private final Set<String> shownWindowTasks=new HashSet<String>();
+    private boolean windowDialogShowing=false;
 
     private static class DraftExercise {
         AppDb.Exercise exercise; double weight; int sets; int reps;
@@ -73,7 +79,9 @@ public class MainActivity extends android.app.Activity {
         }
         db = new AppDb(this);
         scheduleSavedReminders();
-        if(!db.hasProfile()) showProfileWizard(true); else showHome();
+        if(!db.hasProfile()) showProfileWizard(true);
+        else if(!"1".equals(db.setting("name_setup_done","0"))) showNameSetup();
+        else showHome();
     }
 
     private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
@@ -203,20 +211,67 @@ public class MainActivity extends android.app.Activity {
         t.setOnClickListener(v->{if(action!=null)action.run();}); return t;
     }
 
+    private void showNameSetup() {
+        screen="nameSetup";
+        begin("נעים להכיר","איך תרצה שנפנה אליך בברכה היומית?");
+        final EditText name=new EditText(this);
+        name.setSingleLine(true); name.setTextSize(17); name.setTextColor(mainText());
+        name.setHint("השם שלך"); name.setText(db.setting("user_name",""));
+        name.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL); name.setPadding(dp(10),dp(4),dp(10),dp(4));
+        name.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        body.addView(name,new LinearLayout.LayoutParams(-1,dp(48)));
+        name.setOnFocusChangeListener((v,focused)->{
+            name.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+            ensureVisible(v);
+        });
+        button("שמירת השם והמשך",()->{
+            String value=name.getText().toString().trim();
+            if(value.length()==0){toast("יש להזין שם או לבחור דילוג");return;}
+            db.setSetting("user_name",value); db.setSetting("name_setup_done","1"); showHome();
+        });
+        button("דלג בינתיים",()->{db.setSetting("name_setup_done","1");showHome();});
+        smallNote("אפשר לשנות את השם בכל עת דרך ההגדרות.");
+        focusFirst();
+    }
+
+    private String homeGreeting() {
+        int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String greeting=hour<12?"בוקר טוב":(hour<17?"צהריים טובים":"ערב טוב");
+        String name=db.setting("user_name","").trim();
+        return name.length()>0?greeting+", "+name+"!":"שגרה אישית · למידה · התקדמות";
+    }
+
+    private void editNameDialog() {
+        final EditText input=new EditText(this);
+        input.setSingleLine(true); input.setHint("השם שלך");
+        input.setText(db.setting("user_name","")); input.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        new AlertDialog.Builder(this).setTitle("שם וברכה אישית").setView(input)
+            .setPositiveButton("שמירה",(dialog,which)->{
+                String value=input.getText().toString().trim();
+                if(value.length()==0){toast("השם לא שונה");return;}
+                db.setSetting("user_name",value); db.setSetting("name_setup_done","1"); showSettings();
+            }).setNegativeButton("ביטול",null).show();
+    }
+
     private void showHome() {
         screen="home";
         int[] s=db.summary(AppDb.day());
-        int pct=s[1]==0?0:(s[0]*100/s[1]);
-        begin("היום שלי","שגרה אישית · למידה · התקדמות");
+        int[] domains=domainProgress(AppDb.day());
+        int overall=(domains[0]+domains[1]+domains[2]+domains[3])/4;
+        begin("היום שלי",homeGreeting());
         TextView date=text(hebrewDate(Calendar.getInstance()),13,false);
         date.setTextColor(secondaryText()); date.setGravity(Gravity.CENTER);
         body.addView(date,new LinearLayout.LayoutParams(-1,dp(27)));
-        addCircularProgress(pct);
-        TextView count=text(s[0]+" מתוך "+s[1]+" פעולות הושלמו",14,true);
+        addCircularProgress(overall);
+        TextView count=text(overall+"% מהיום · "+s[0]+" מתוך "+s[1]+" משימות בוצעו",13,true);
         count.setTextColor(secondaryText()); count.setGravity(Gravity.CENTER);
-        body.addView(count,new LinearLayout.LayoutParams(-1,dp(30)));
-        label("הפעולות שלך");
-        button("דוח יומי  ·  סימון משימות",()->showToday(AppDb.day(),false));
+        body.addView(count,new LinearLayout.LayoutParams(-1,dp(29)));
+        label("ההתקדמות לפי תחום");
+        addDomainProgressRings(domains);
+        addWeeklyProgress();
+        label("קיצורי דרך");
+        button("המשימות שלי · דוח יומי",()->showToday(AppDb.day(),false));
+        button("סיכום היום",()->showDailySummary());
         button("תזונה וכושר",()->showHealthHome());
         button("קטגוריות ומשימות",()->showCategories());
         button("תזכורות",()->showReminders());
@@ -227,6 +282,92 @@ public class MainActivity extends android.app.Activity {
         smallNote("ניווט: חצים או 2/8 · אישור: Enter או 5.");
         footer("יציאה",()->finish(),"רענון",()->showHome());
         focusFirst();
+        if(pageScroll!=null) pageScroll.postDelayed(()->checkTaskWindows(),220);
+    }
+
+    private int domainForCategory(String category) {
+        String value=category==null?"":category;
+        if(value.contains("ספורט")||value.contains("כושר")||value.contains("אימון")) return 2;
+        if(value.contains("לימוד")||value.contains("קריאה")||value.contains("אנגלית")||value.contains("התפתחות")) return 1;
+        return 0;
+    }
+
+    private int domainColor(int domain) {
+        if(domain==1) return Color.rgb(39,151,101);
+        if(domain==2) return Color.rgb(213,138,39);
+        if(domain==3) return Color.rgb(128,96,184);
+        return Color.rgb(40,105,199);
+    }
+
+    private String domainName(int domain) {
+        if(domain==1) return "לימוד";
+        if(domain==2) return "כושר";
+        if(domain==3) return "תזונה";
+        return "טיפוח";
+    }
+
+    private int[] domainProgress(String date) {
+        int[] done={0,0,0};
+        int[] total={0,0,0};
+        for(AppDb.Task task:db.dueTasks(date)) {
+            int domain=domainForCategory(db.categoryName(task.categoryId));
+            total[domain]++;
+            if(db.status(task.id,date)==1) done[domain]++;
+        }
+        if(db.workoutCalories(date)>0){done[2]++;total[2]++;}
+        int[] result=new int[4];
+        for(int i=0;i<3;i++) result[i]=total[i]==0?0:done[i]*100/total[i];
+        AppDb.Profile profile=db.getProfile();
+        double[] food=db.foodTotals(date);
+        if(profile!=null) {
+            double kcal=calorieTarget(profile)<=0?0:Math.min(100,food[0]*100.0/calorieTarget(profile));
+            double protein=proteinTarget(profile)<=0?0:Math.min(100,food[1]*100.0/proteinTarget(profile));
+            result[3]=(int)Math.round((kcal+protein)/2.0);
+        }
+        return result;
+    }
+
+    private void addDomainProgressRings(int[] values) {
+        int[][] rows={{0,1},{2,3}};
+        for(int[] indexes:rows) {
+            LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2); rowLp.bottomMargin=dp(3);
+            body.addView(row,rowLp);
+            for(int index:indexes) {
+                LinearLayout cell=new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER); cell.setPadding(dp(3),dp(2),dp(3),dp(2));
+                cell.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(230,236,243)));
+                CircleProgressView ring=new CircleProgressView(this,values[index],domainName(index),domainColor(index));
+                cell.addView(ring,new LinearLayout.LayoutParams(dp(76),dp(76)));
+                row.addView(cell,new LinearLayout.LayoutParams(0,dp(84),1));
+                if(index==0) row.addView(new View(this),new LinearLayout.LayoutParams(dp(7),1));
+            }
+        }
+    }
+
+    private void addWeeklyProgress() {
+        label("שבעת הימים האחרונים");
+        LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER);
+        body.addView(row,new LinearLayout.LayoutParams(-1,dp(58)));
+        Calendar day=Calendar.getInstance(); day.add(Calendar.DAY_OF_YEAR,-6);
+        for(int i=0;i<7;i++) {
+            int[] summary=db.summary(AppDb.day(day));
+            final int pct=summary[1]==0?0:summary[0]*100/summary[1];
+            LinearLayout cell=new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL); cell.setGravity(Gravity.CENTER);
+            TextView dayName=text(new SimpleDateFormat("EE",new Locale("he","IL")).format(day.getTime()),9,true);
+            dayName.setGravity(Gravity.CENTER); cell.addView(dayName,new LinearLayout.LayoutParams(-1,dp(17)));
+            View dot=new View(this); GradientDrawable dotBg=new GradientDrawable();
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setColor(summary[1]==0?Color.rgb(205,214,224):blendColor(Color.rgb(220,95,95),green,pct/100.0));
+            dot.setBackgroundDrawable(dotBg);
+            LinearLayout.LayoutParams dotLp=new LinearLayout.LayoutParams(dp(12),dp(12));
+            dotLp.topMargin=dp(1); dotLp.bottomMargin=dp(1); cell.addView(dot,dotLp);
+            TextView percent=text(summary[1]==0?"—":pct+"%",9,false);
+            percent.setGravity(Gravity.CENTER); percent.setTextColor(secondaryText());
+            cell.addView(percent,new LinearLayout.LayoutParams(-1,dp(17)));
+            row.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
+            day.add(Calendar.DAY_OF_YEAR,1);
+        }
     }
 
     private void addProgress(int percent) {
@@ -313,30 +454,13 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void addMacroSummaryRow(double fat,double fatTarget,double carbs,double carbsTarget) {
-        LinearLayout row=new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.bottomMargin=dp(7);
-        body.addView(row,lp);
-        row.addView(macroSummaryCard("שומן",fat,fatTarget),new LinearLayout.LayoutParams(0,dp(58),1));
-        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,dp(58),1);
-        second.leftMargin=dp(7);
-        row.addView(macroSummaryCard("פחמימות",carbs,carbsTarget),second);
-    }
-
-    private View macroSummaryCard(String name,double amount,double target) {
-        LinearLayout card=new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(9),dp(4),dp(9),dp(4));
-        card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(225,232,240)));
-        TextView title=text(name,11,true);
-        title.setTextColor(secondaryText());
-        card.addView(title);
-        TextView value=text(String.format(Locale.US,"%.0f / %.0f ג׳",amount,target),14,true);
-        value.setTextColor(macroColor(amount,target));
-        card.addView(value);
-        return card;
+        LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(7); body.addView(row,lp);
+        View fats=macroCard("שומנים",fat,fatTarget,"ג׳",Color.rgb(255,244,231));
+        View carbohydrates=macroCard("פחמימות",carbs,carbsTarget,"ג׳",Color.rgb(243,239,252));
+        row.addView(fats,new LinearLayout.LayoutParams(0,dp(133),1));
+        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,dp(133),1);
+        second.leftMargin=dp(7); row.addView(carbohydrates,second);
     }
 
     private String fitnessGoal() {
@@ -376,6 +500,14 @@ public class MainActivity extends android.app.Activity {
         mandatoryProfile=firstTime;
         AppDb.Profile old=db.getProfile();
         begin(firstTime?"ברוך הבא – הגדרת פרופיל":"פרופיל אישי","מגדירים את הנתונים ואת המטרה האישית");
+        label("איך לפנות אליך?");
+        final EditText userName=new EditText(this);
+        userName.setSingleLine(true); userName.setTextSize(16); userName.setTextColor(mainText());
+        userName.setHint("השם שלך"); userName.setText(db.setting("user_name",""));
+        userName.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL); userName.setPadding(dp(9),dp(4),dp(9),dp(4));
+        userName.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        LinearLayout.LayoutParams nameLp=new LinearLayout.LayoutParams(-1,dp(44)); nameLp.bottomMargin=dp(5); body.addView(userName,nameLp);
+        userName.setOnFocusChangeListener((v,focused)->{userName.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));ensureVisible(v);});
         label("נתונים אישיים");
         final Spinner sex=new Spinner(this);
         sex.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"גבר","אישה"}));
@@ -421,6 +553,10 @@ public class MainActivity extends android.app.Activity {
                 toast("בדוק את הגיל, הגובה והמשקל. החישוב מיועד למבוגרים מגיל 19.");
                 return;
             }
+            String enteredName=userName.getText().toString().trim();
+            if(firstTime && enteredName.length()==0){toast("יש להזין שם כדי להמשיך");return;}
+            if(enteredName.length()>0) db.setSetting("user_name",enteredName);
+            db.setSetting("name_setup_done","1");
             db.saveProfile(sex.getSelectedItemPosition()==0?"male":"female",a,h,w,wa,factors[idx],activityNames[idx]);
             db.setSetting("fitness_goal",goalCodes[goal.getSelectedItemPosition()]);
             mandatoryProfile=false;
@@ -754,8 +890,7 @@ public class MainActivity extends android.app.Activity {
             label(c.name);
             for(AppDb.Task t:tasks) {
                 if(!db.isDue(t,date))continue;
-                int status=db.status(t.id,date);
-                addTaskRow(t,status,readOnly,date);
+                addTaskRow(t,db.status(t.id,date),readOnly,date);
             }
         }
         if(!readOnly) {
@@ -763,26 +898,35 @@ public class MainActivity extends android.app.Activity {
             smallNote("אפשר לסמן 'לא להיום' לפעולה שאינה רלוונטית היום.");
         } else button("חזרה להיסטוריה",()->showHistory());
         footer("בית",()->showHome(),"חזרה",()->onBackPressed());
+        final int restoreY=pendingTodayScrollY; pendingTodayScrollY=-1;
         focusFirst();
+        if(restoreY>=0 && pageScroll!=null) pageScroll.post(()->pageScroll.scrollTo(0,restoreY));
     }
 
     private void addTaskRow(AppDb.Task task,int status,boolean readOnly,String date) {
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(5),dp(3),dp(5),dp(3));
+        row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(5),dp(3),dp(5),dp(3));
         row.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
         LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,-2); rlp.bottomMargin=dp(5); body.addView(row,rlp);
-        TextView name=text(task.title,14,false); name.setPadding(dp(5),dp(4),dp(5),dp(4));
-        row.addView(name,new LinearLayout.LayoutParams(0,dp(42),1));
+        int domain=domainForCategory(db.categoryName(task.categoryId));
+        View stripe=new View(this); stripe.setBackgroundDrawable(buttonBackground(domainColor(domain),domainColor(domain)));
+        LinearLayout.LayoutParams stripeLp=new LinearLayout.LayoutParams(dp(4),dp(34));
+        stripeLp.rightMargin=dp(5); row.addView(stripe,stripeLp);
+        String extra=task.windowStart!=null && task.windowEnd!=null?"\n"+task.windowStart+"–"+task.windowEnd:"";
+        TextView name=text(task.title+extra,14,false); name.setPadding(dp(5),dp(4),dp(5),dp(4));
+        row.addView(name,new LinearLayout.LayoutParams(0,dp(46),1));
         String statusText=status==1?"✓ בוצע":(status==2?"לא להיום":"סמן בוצע");
         TextView done=compactButton(statusText,status==1?green:blue,()->{
-            if(!readOnly){preferredFocusTag="done-"+task.id;db.setStatus(task.id,date,status==1?0:1);showToday(date,false);}
+            if(!readOnly) {
+                pendingTodayScrollY=pageScroll==null?0:pageScroll.getScrollY();
+                preferredFocusTag="done-"+task.id; db.setStatus(task.id,date,status==1?0:1); showToday(date,false);
+            }
         },readOnly);
-        done.setTag("done-"+task.id);
-        row.addView(done,new LinearLayout.LayoutParams(dp(85),dp(40)));
+        done.setTag("done-"+task.id); row.addView(done,new LinearLayout.LayoutParams(dp(85),dp(40)));
         if(!readOnly) {
             TextView na=compactButton(status==2?"בטל":"לא להיום",muted,()->{
-                preferredFocusTag="na-"+task.id;db.setStatus(task.id,date,status==2?0:2);showToday(date,false);
+                pendingTodayScrollY=pageScroll==null?0:pageScroll.getScrollY();
+                preferredFocusTag="na-"+task.id; db.setStatus(task.id,date,status==2?0:2); showToday(date,false);
             },false);
             na.setTag("na-"+task.id);
             LinearLayout.LayoutParams nlp=new LinearLayout.LayoutParams(dp(74),dp(40)); nlp.leftMargin=dp(4); row.addView(na,nlp);
@@ -853,22 +997,24 @@ public class MainActivity extends android.app.Activity {
 
     private void showCategory(long id) {
         screen="category"; selectedCategory=id;
-        String name=db.categoryName(id);
-        begin(name,"משימות בקטגוריה זו");
+        String name=db.categoryName(id); begin(name,"משימות בקטגוריה זו");
         ArrayList<AppDb.Task> tasks=db.getTasks(id);
         for(final AppDb.Task t:tasks) {
             LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView desc=text(t.title+"\n"+frequencyLabel(t),14,false);
-            row.addView(desc,new LinearLayout.LayoutParams(0,dp(48),1));
+            String times=t.windowStart!=null && t.windowEnd!=null?"\n"+t.windowStart+"–"+t.windowEnd:"";
+            TextView desc=text(t.title+"\n"+frequencyLabel(t)+times,13,false);
+            row.addView(desc,new LinearLayout.LayoutParams(0,dp(54),1));
+            TextView window=compactButton("שעות",domainColor(0),()->editTaskWindowDialog(t),false);
+            row.addView(window,new LinearLayout.LayoutParams(dp(58),dp(38)));
             TextView del=compactButton("הסרה",muted,()->confirmDeleteTask(t.id,id),false);
-            row.addView(del,new LinearLayout.LayoutParams(dp(67),dp(38)));
-            row.setPadding(dp(5),dp(3),dp(5),dp(3)); row.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
+            LinearLayout.LayoutParams delLp=new LinearLayout.LayoutParams(dp(63),dp(38)); delLp.leftMargin=dp(4); row.addView(del,delLp);
+            row.setPadding(dp(5),dp(3),dp(5),dp(3));
+            row.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(5); body.addView(row,lp);
         }
         button("+ הוספת משימה לקטגוריה",()->addTaskDialog(id));
         if(db.isCustomCategory(id)) button("מחיקת קטגוריה אישית",()->confirmDeleteCategory(id));
-        footer("קטגוריות",()->showCategories(),"בית",()->showHome());
-        focusFirst();
+        footer("קטגוריות",()->showCategories(),"בית",()->showHome()); focusFirst();
     }
 
     private String frequencyLabel(AppDb.Task t) {
@@ -895,6 +1041,10 @@ public class MainActivity extends android.app.Activity {
         final Spinner freq=new Spinner(this);
         String[] options={"כל יום","כל שבוע","כל חודש","כל יומיים","כל 3 ימים","כל 7 ימים","כל 14 ימים"};
         freq.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,options)); box.addView(freq);
+        final CheckBox windowEnabled=new CheckBox(this); windowEnabled.setText("להציג חלונית בזמן מוגדר");
+        windowEnabled.setTextColor(mainText()); box.addView(windowEnabled);
+        final int[] start={8,0}; final int[] end={10,0};
+        box.addView(timePickerButton("תחילת הטווח",start)); box.addView(timePickerButton("סיום הטווח",end));
         new AlertDialog.Builder(this).setTitle("משימה חדשה").setView(box)
             .setPositiveButton("שמירה",(d,w)->{
                 String n=name.getText().toString().trim(); if(n.length()==0){toast("יש להזין שם למשימה");return;}
@@ -902,7 +1052,51 @@ public class MainActivity extends android.app.Activity {
                 if(p==1){code="WEEKLY";interval=7;} else if(p==2){code="MONTHLY";interval=30;}
                 else if(p==3){code="INTERVAL";interval=2;} else if(p==4){code="INTERVAL";interval=3;}
                 else if(p==5){code="INTERVAL";interval=7;} else if(p==6){code="INTERVAL";interval=14;}
-                db.addTask(catId,n,code,interval); showCategory(catId);
+                long id=db.addTask(catId,n,code,interval);
+                if(id>0 && windowEnabled.isChecked()) db.setTaskWindow(id,formatTime(start),formatTime(end));
+                showCategory(catId);
+            }).setNegativeButton("ביטול",null).show();
+    }
+
+    private TextView timePickerButton(String title,final int[] value) {
+        final TextView item=text(title+": "+formatTime(value),14,true);
+        item.setTextColor(blue); item.setFocusable(true); item.setFocusableInTouchMode(false);
+        item.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        item.setPadding(dp(9),dp(8),dp(9),dp(8));
+        item.setOnFocusChangeListener((v,focused)->{
+            item.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+            ensureVisible(v);
+        });
+        item.setOnClickListener(v->{
+            TimePickerDialog picker=new TimePickerDialog(this,(view,hour,minute)->{
+                value[0]=hour; value[1]=minute; item.setText(title+": "+formatTime(value));
+            },value[0],value[1],true);
+            picker.setTitle(title); picker.show();
+        });
+        return item;
+    }
+
+    private String formatTime(int[] value) { return String.format(Locale.US,"%02d:%02d",value[0],value[1]); }
+
+    private int[] parseTime(String value,int defaultHour,int defaultMinute) {
+        try {
+            String[] p=value.split(":");
+            return new int[]{Math.max(0,Math.min(23,Integer.parseInt(p[0]))),Math.max(0,Math.min(59,Integer.parseInt(p[1])))};
+        } catch(Exception e) { return new int[]{defaultHour,defaultMinute}; }
+    }
+
+    private void editTaskWindowDialog(final AppDb.Task task) {
+        LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(12),dp(4),dp(12),0);
+        final CheckBox enabled=new CheckBox(this); enabled.setText("להציג חלונית בטווח הזה");
+        enabled.setTextColor(mainText()); enabled.setChecked(task.windowStart!=null && task.windowEnd!=null); box.addView(enabled);
+        final int[] start=parseTime(task.windowStart==null?"08:00":task.windowStart,8,0);
+        final int[] end=parseTime(task.windowEnd==null?"10:00":task.windowEnd,10,0);
+        box.addView(timePickerButton("תחילת הטווח",start)); box.addView(timePickerButton("סיום הטווח",end));
+        new AlertDialog.Builder(this).setTitle("טווח שעות · "+task.title).setView(box)
+            .setPositiveButton("שמירה",(d,w)->{
+                if(enabled.isChecked()) db.setTaskWindow(task.id,formatTime(start),formatTime(end));
+                else db.setTaskWindow(task.id,null,null);
+                showCategory(task.categoryId);
             }).setNegativeButton("ביטול",null).show();
     }
 
@@ -916,6 +1110,57 @@ public class MainActivity extends android.app.Activity {
         new AlertDialog.Builder(this).setTitle("מחיקת קטגוריה").setMessage("הקטגוריה והמשימות שבה יימחקו. פעולה זו אינה ניתנת לביטול.")
             .setPositiveButton("מחיקה",(d,w)->{for(AppDb.Task t:db.getTasks(id))cancelReminder(t.id);db.deleteCategory(id);showCategories();})
             .setNegativeButton("ביטול",null).show();
+    }
+
+    private boolean taskWindowActive(AppDb.Task task,int nowMinute) {
+        if(task.windowStart==null || task.windowEnd==null) return false;
+        int[] start=parseTime(task.windowStart,0,0), end=parseTime(task.windowEnd,0,0);
+        int from=start[0]*60+start[1], to=end[0]*60+end[1];
+        if(from==to) return nowMinute==from;
+        if(from<to) return nowMinute>=from && nowMinute<=to;
+        return nowMinute>=from || nowMinute<=to;
+    }
+
+    private void checkTaskWindows() {
+        if(windowDialogShowing || isFinishing() || !"home".equals(screen)) return;
+        String today=AppDb.day();
+        Calendar now=Calendar.getInstance();
+        int nowMinute=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE);
+        for(AppDb.Task task:db.dueTasks(today)) {
+            String key=task.id+"-"+today;
+            if(db.status(task.id,today)!=0 || shownWindowTasks.contains(key) || !taskWindowActive(task,nowMinute)) continue;
+            String snoozeKey="task_window_snooze_"+task.id+"_"+today;
+            long snooze=0; try{snooze=Long.parseLong(db.setting(snoozeKey,"0"));}catch(Exception ignored){}
+            if(System.currentTimeMillis()<snooze) continue;
+            shownWindowTasks.add(key); showTaskWindowDialog(task,today,snoozeKey); return;
+        }
+    }
+
+    private void showTaskWindowDialog(final AppDb.Task task,final String date,final String snoozeKey) {
+        windowDialogShowing=true;
+        AlertDialog dialog=new AlertDialog.Builder(this)
+            .setTitle("הגיע הזמן: "+task.title)
+            .setMessage("המשימה נמצאת בטווח השעות "+task.windowStart+"–"+task.windowEnd+".\nהאם כבר ביצעת אותה?")
+            .setPositiveButton("בוצע",(d,w)->{db.setStatus(task.id,date,1);windowDialogShowing=false;showHome();})
+            .setNeutralButton("דחה ב־15 דקות",(d,w)->{
+                db.setSetting(snoozeKey,String.valueOf(System.currentTimeMillis()+15L*60L*1000L));
+                windowDialogShowing=false; showHome();
+            })
+            .setNegativeButton("לא עכשיו",(d,w)->{
+                windowDialogShowing=false;
+                if(pageScroll!=null)pageScroll.postDelayed(()->checkTaskWindows(),180);
+            }).create();
+        dialog.setOnCancelListener(d->{
+            windowDialogShowing=false;
+            if(pageScroll!=null)pageScroll.postDelayed(()->checkTaskWindows(),180);
+        });
+        dialog.show();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if(db!=null && pageScroll!=null && "home".equals(screen))
+            pageScroll.postDelayed(()->checkTaskWindows(),350);
     }
 
     private void showReminders() {
@@ -1000,6 +1245,28 @@ public class MainActivity extends android.app.Activity {
         } catch(Exception e) { }
     }
 
+    private void showDailySummary() {
+        screen="dailySummary";
+        String today=AppDb.day(); int[] s=db.summary(today); int[] domains=domainProgress(today);
+        int overall=(domains[0]+domains[1]+domains[2]+domains[3])/4;
+        AppDb.Profile profile=db.getProfile(); double[] food=db.foodTotals(today);
+        double workout=db.workoutCalories(today);
+        begin("סיכום היום",hebrewDate(Calendar.getInstance()));
+        addCircularProgress(overall);
+        TextView totals=text(s[0]+" מתוך "+s[1]+" משימות הושלמו",16,true);
+        totals.setGravity(Gravity.CENTER); totals.setTextColor(blue);
+        body.addView(totals,new LinearLayout.LayoutParams(-1,dp(30)));
+        label("התחומים שלך"); addDomainProgressRings(domains);
+        label("תזונה");
+        if(profile!=null) {
+            addNutritionCards(food,calorieTarget(profile),proteinTarget(profile));
+            addMacroSummaryRow(food[2],fatTarget(profile),food[3],carbTarget(profile));
+        }
+        smallNote("אימון היום: "+Math.round(workout)+" קלוריות משוערות.");
+        button("פתיחת הדוח היומי",()->showToday(today,false));
+        footer("בית",()->showHome(),"חזרה",()->showHome()); focusFirst();
+    }
+
     private void showHistory() {
         screen="history"; begin("היסטוריה","סיכומי 14 הימים האחרונים");
         Calendar c=Calendar.getInstance();
@@ -1059,6 +1326,7 @@ public class MainActivity extends android.app.Activity {
 
     private void showSettings() {
         screen="settings"; begin("הגדרות","התאמת האפליקציה");
+        button("שם וברכה אישית: "+(db.setting("user_name","").trim().length()==0?"לא הוגדר":db.setting("user_name","")),()->editNameDialog());
         button("ערכת נושא: "+(isDark()?"כהה":"בהירה"),()->{
             db.setSetting("dark_mode",isDark()?"0":"1"); showSettings();
         });
@@ -1154,7 +1422,8 @@ public class MainActivity extends android.app.Activity {
         if("exercisePicker".equals(screen)){showWorkoutEditor();return;}
         if("exerciseProgressPicker".equals(screen)){showWorkoutHistory();return;}
         if("exerciseChart".equals(screen)){showExerciseProgressPicker();return;}
-        if("today".equals(screen)||"categories".equals(screen)||"reminders".equals(screen)||"history".equals(screen)||"stats".equals(screen)||"settings".equals(screen)){showHome();return;}
+        if("today".equals(screen)||"dailySummary".equals(screen)||"categories".equals(screen)||"reminders".equals(screen)||"history".equals(screen)||"stats".equals(screen)||"settings".equals(screen)){showHome();return;}
+        if("nameSetup".equals(screen)){toast("אפשר להזין שם או לבחור דילוג");return;}
         super.onBackPressed();
     }
 
