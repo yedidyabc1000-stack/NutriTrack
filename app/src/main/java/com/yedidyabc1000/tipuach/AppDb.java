@@ -13,7 +13,7 @@ import java.util.Locale;
 
 public class AppDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "tipuach.db";
-    private static final int DB_VERSION = 5;
+    private static final int DB_VERSION = 6;
 
     public static class Category {
         public long id;
@@ -35,6 +35,8 @@ public class AppDb extends SQLiteOpenHelper {
         public String reminderFrequency;
         public int reminderInterval;
         public String reminderStart;
+        public String windowStart;
+        public String windowEnd;
     }
 
     public static class Profile {
@@ -96,7 +98,7 @@ public class AppDb extends SQLiteOpenHelper {
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE categories (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, sort_order INTEGER DEFAULT 0, custom INTEGER DEFAULT 0)");
-        db.execSQL("CREATE TABLE tasks (_id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER NOT NULL, title TEXT NOT NULL, frequency TEXT DEFAULT 'DAILY', interval_days INTEGER DEFAULT 1, enabled INTEGER DEFAULT 1, reminder INTEGER DEFAULT 0, reminder_hour INTEGER DEFAULT 8, reminder_minute INTEGER DEFAULT 0, reminder_frequency TEXT DEFAULT 'TASK', reminder_interval INTEGER DEFAULT 1, reminder_start TEXT, created_on TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE tasks (_id INTEGER PRIMARY KEY AUTOINCREMENT, category_id INTEGER NOT NULL, title TEXT NOT NULL, frequency TEXT DEFAULT 'DAILY', interval_days INTEGER DEFAULT 1, enabled INTEGER DEFAULT 1, reminder INTEGER DEFAULT 0, reminder_hour INTEGER DEFAULT 8, reminder_minute INTEGER DEFAULT 0, reminder_frequency TEXT DEFAULT 'TASK', reminder_interval INTEGER DEFAULT 1, reminder_start TEXT, window_start TEXT, window_end TEXT, created_on TEXT NOT NULL)");
         db.execSQL("CREATE TABLE logs (task_id INTEGER NOT NULL, day TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, updated_at INTEGER, PRIMARY KEY(task_id, day))");
         db.execSQL("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)");
         seed(db);
@@ -130,6 +132,10 @@ public class AppDb extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE food_logs ADD COLUMN carbs REAL NOT NULL DEFAULT -1");
             NutritionData.seed(db);
             db.execSQL("UPDATE food_logs SET fat=COALESCE((SELECT CASE WHEN f.fat_100>=0 THEN f.fat_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1), carbs=COALESCE((SELECT CASE WHEN f.carbs_100>=0 THEN f.carbs_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1)");
+        }
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN window_start TEXT");
+            db.execSQL("ALTER TABLE tasks ADD COLUMN window_end TEXT");
         }
     }
 
@@ -397,6 +403,8 @@ public class AppDb extends SQLiteOpenHelper {
         t.reminderFrequency=c.getString(c.getColumnIndex("reminder_frequency"));
         t.reminderInterval=c.getInt(c.getColumnIndex("reminder_interval"));
         t.reminderStart=c.getString(c.getColumnIndex("reminder_start"));
+        t.windowStart=c.getString(c.getColumnIndex("window_start"));
+        t.windowEnd=c.getString(c.getColumnIndex("window_end"));
         return t;
     }
 
@@ -414,6 +422,11 @@ public class AppDb extends SQLiteOpenHelper {
         ContentValues v=new ContentValues(); v.put("category_id",cat); v.put("title",title); v.put("frequency",frequency);
         v.put("interval_days",Math.max(1,interval)); v.put("enabled",1); v.put("created_on",day());
         return getWritableDatabase().insert("tasks",null,v);
+    }
+
+    public void setTaskWindow(long task,String start,String end) {
+        ContentValues v=new ContentValues(); v.put("window_start",start); v.put("window_end",end);
+        getWritableDatabase().update("tasks",v,"_id=?",new String[]{String.valueOf(task)});
     }
 
     public void deleteTask(long id) {
