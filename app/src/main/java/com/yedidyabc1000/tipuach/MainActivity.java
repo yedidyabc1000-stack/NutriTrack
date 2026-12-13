@@ -265,12 +265,6 @@ public class MainActivity extends android.app.Activity {
         }
         body.addView(activity,new LinearLayout.LayoutParams(-1,dp(44)));
         smallNote("ההוצאה הקלורית היא אומדן לפי גיל, גובה, משקל ורמת פעילות. היא אינה מדידה רפואית.");
-        if(p.waistCm>0 && p.heightCm>0) {
-            double ratio=p.waistCm/p.heightCm;
-            TextView navy=text("מדד הצי האמריקאי – יחס מותניים/גובה: "+String.format(Locale.US,"%.4f",ratio),14,true);
-            navy.setTextColor(ratio<0.55?green:blue); body.addView(navy);
-            smallNote(ratio<0.55?"היחס נמוך מסף 0.55 בשלב הסינון של מדריך הצי האמריקאי.":"היחס מגיע לסף 0.55 של שלב הסינון; מדריך הצי מפנה למדידת הרכב גוף בשלב נוסף.");
-        }
         smallNote("היקף המותניים נשמר כנתון נוסף למדד הרכב הגוף; הוא אינו משמש לחישוב קלוריות.");
         button(firstTime?"שמירת הפרופיל והמשך":"שמירת שינויים",()->{
             int a=parseInt(age.getText().toString(),0);
@@ -327,6 +321,12 @@ public class MainActivity extends android.app.Activity {
         TextView calories=text(tdee+" קלוריות ליום (אומדן)",21,true);
         calories.setTextColor(blue); calories.setGravity(Gravity.CENTER); body.addView(calories);
         smallNote("הוצאה יומית משוערת לפי נוסחת Mifflin–St Jeor ורמת הפעילות שנבחרה.");
+        if(p.waistCm>0 && p.heightCm>0) {
+            double ratio=p.waistCm/p.heightCm;
+            TextView navy=text("מדד הצי האמריקאי – יחס מותניים/גובה: "+String.format(Locale.US,"%.4f",ratio),14,true);
+            navy.setTextColor(ratio<0.55?green:blue); body.addView(navy);
+            smallNote(ratio<0.55?"היחס נמוך מסף 0.55 בשלב הסינון במדריך הצי האמריקאי.":"היחס מגיע לסף 0.55; במדריך הצי זה מפנה לשלב חישוב נוסף לפי טבלאות.");
+        }
         label("היום בתזונה");
         TextView eaten=text(Math.round(totals[0])+" / "+tdee+" קלוריות",19,true);
         eaten.setTextColor(green); eaten.setGravity(Gravity.CENTER); body.addView(eaten);
