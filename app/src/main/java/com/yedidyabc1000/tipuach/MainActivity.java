@@ -1262,6 +1262,18 @@ public class MainActivity extends android.app.Activity {
             .setNegativeButton("ביטול",null).show();
     }
 
+    private int[] parseTime(String value,int defaultHour,int defaultMinute) {
+        try {
+            String[] parts=value.split(":");
+            int hour=Integer.parseInt(parts[0]);
+            int minute=Integer.parseInt(parts[1]);
+            if(hour<0 || hour>23 || minute<0 || minute>59) throw new NumberFormatException();
+            return new int[]{hour,minute};
+        } catch(Exception e) {
+            return new int[]{defaultHour,defaultMinute};
+        }
+    }
+
     private boolean taskWindowActive(AppDb.Task task,int nowMinute) {
         if(task.windowStart==null || task.windowEnd==null) return false;
         int[] start=parseTime(task.windowStart,0,0), end=parseTime(task.windowEnd,0,0);
