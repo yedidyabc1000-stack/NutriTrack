@@ -1540,9 +1540,9 @@ public class MainActivity extends android.app.Activity {
         final String[] codes={"TASK","DAILY","WEEKLY","MONTHLY","INTERVAL","INTERVAL","INTERVAL","INTERVAL"};
         final int[] intervals={1,1,7,30,2,3,7,14};
         final int[] selected={frequencyIndex(task)};
-        new AlertDialog.Builder(this).setTitle("כל כמה זמן להזכיר?")
-            .setSingleChoiceItems(labels,selected[0],(dialog,which)->selected[0]=which)
-            .setPositiveButton("שמירה",(dialog,which)->{
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("כל כמה זמן להזכיר?")
+            .setSingleChoiceItems(labels,selected[0],(d,which)->selected[0]=which)
+            .setPositiveButton("שמירה",(d,which)->{
                 int choice=selected[0];
                 db.setReminder(task.id,true,hour,minute,codes[choice],intervals[choice]);
                 AppDb.Task updated=db.getTask(task.id);
@@ -1553,7 +1553,9 @@ public class MainActivity extends android.app.Activity {
                     showDomainTasks(domain);
                 } else if(reminderReturnCategoryId>=0) showCategoryReminders(reminderReturnCategoryId,reminderReturnDomain);
                 else showReminders();
-            }).setNegativeButton("ביטול",(dialog,which)->{activeTaskReminderDomain=-1;}).show();
+            }).setNegativeButton("ביטול",(d,which)->{activeTaskReminderDomain=-1;}).create();
+        dialog.setOnCancelListener(d->{activeTaskReminderDomain=-1;});
+        dialog.show();
     }
 
     private int frequencyIndex(AppDb.Task task) {
