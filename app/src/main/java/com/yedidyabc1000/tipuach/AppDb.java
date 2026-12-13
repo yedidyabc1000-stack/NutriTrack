@@ -13,7 +13,7 @@ import java.util.Locale;
 
 public class AppDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "tipuach.db";
-    private static final int DB_VERSION = 4;
+    private static final int DB_VERSION = 5;
 
     public static class Category {
         public long id;
@@ -53,6 +53,8 @@ public class AppDb extends SQLiteOpenHelper {
         public String category;
         public double kcal100;
         public double protein100;
+        public double fat100;
+        public double carbs100;
         public boolean custom;
     }
 
@@ -63,6 +65,8 @@ public class AppDb extends SQLiteOpenHelper {
         public double grams;
         public double kcal;
         public double protein;
+        public double fat;
+        public double carbs;
     }
 
     public static class Exercise {
@@ -119,13 +123,21 @@ public class AppDb extends SQLiteOpenHelper {
             NutritionData.seed(db);
             WorkoutData.seed(db);
         }
+        if (oldVersion < 5 && oldVersion >= 4) {
+            db.execSQL("ALTER TABLE foods ADD COLUMN fat_100 REAL NOT NULL DEFAULT -1");
+            db.execSQL("ALTER TABLE foods ADD COLUMN carbs_100 REAL NOT NULL DEFAULT -1");
+            db.execSQL("ALTER TABLE food_logs ADD COLUMN fat REAL NOT NULL DEFAULT -1");
+            db.execSQL("ALTER TABLE food_logs ADD COLUMN carbs REAL NOT NULL DEFAULT -1");
+            NutritionData.seed(db);
+            db.execSQL("UPDATE food_logs SET fat=COALESCE((SELECT CASE WHEN f.fat_100>=0 THEN f.fat_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1), carbs=COALESCE((SELECT CASE WHEN f.carbs_100>=0 THEN f.carbs_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1)");
+        }
     }
 
     private void createHealthTables(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS profile (_id INTEGER PRIMARY KEY CHECK(_id=1), sex TEXT NOT NULL, age INTEGER NOT NULL, height_cm REAL NOT NULL, weight_kg REAL NOT NULL, waist_cm REAL DEFAULT 0, activity_factor REAL NOT NULL, activity_name TEXT NOT NULL, updated_on TEXT NOT NULL)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS foods (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, kcal_100 REAL NOT NULL, protein_100 REAL NOT NULL, custom INTEGER DEFAULT 0)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS foods (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, kcal_100 REAL NOT NULL, protein_100 REAL NOT NULL, fat_100 REAL NOT NULL DEFAULT -1, carbs_100 REAL NOT NULL DEFAULT -1, custom INTEGER DEFAULT 0)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_name ON foods(name)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS food_logs (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, meal TEXT NOT NULL, food_id INTEGER, food_name TEXT NOT NULL, grams REAL NOT NULL, kcal REAL NOT NULL, protein REAL NOT NULL, created_at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS food_logs (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, meal TEXT NOT NULL, food_id INTEGER, food_name TEXT NOT NULL, grams REAL NOT NULL, kcal REAL NOT NULL, protein REAL NOT NULL, fat REAL NOT NULL DEFAULT -1, carbs REAL NOT NULL DEFAULT -1, created_at INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_logs_day ON food_logs(day)");
         db.execSQL("CREATE TABLE IF NOT EXISTS exercises (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, category TEXT NOT NULL, met REAL NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS workouts (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, duration_minutes INTEGER NOT NULL, met REAL NOT NULL, kcal REAL NOT NULL, created_at INTEGER NOT NULL)");
@@ -162,9 +174,9 @@ public class AppDb extends SQLiteOpenHelper {
         getWritableDatabase().insertWithOnConflict("profile",null,v,SQLiteDatabase.CONFLICT_REPLACE);
     }
 
-    public long addCustomFood(String name,String category,double kcal,double protein) {
+    public long addCustomFood(String name,String category,double kcal,double protein,double fat,double carbs) {
         ContentValues v=new ContentValues(); v.put("name",name); v.put("category",category);
-        v.put("kcal_100",kcal); v.put("protein_100",protein); v.put("custom",1);
+        v.put("kcal_100",kcal); v.put("protein_100",protein); v.put("fat_100",fat); v.put("carbs_100",carbs); v.put("custom",1);
         return getWritableDatabase().insert("foods",null,v);
     }
 
@@ -180,7 +192,8 @@ public class AppDb extends SQLiteOpenHelper {
         try { while(c.moveToNext()) {
             Food f=new Food(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("name"));
             f.category=c.getString(c.getColumnIndex("category")); f.kcal100=c.getDouble(c.getColumnIndex("kcal_100"));
-            f.protein100=c.getDouble(c.getColumnIndex("protein_100")); f.custom=c.getInt(c.getColumnIndex("custom"))==1; out.add(f);
+            f.protein100=c.getDouble(c.getColumnIndex("protein_100"));
+            f.fat100=c.getDouble(c.getColumnIndex("fat_100")); f.carbs100=c.getDouble(c.getColumnIndex("carbs_100")); f.custom=c.getInt(c.getColumnIndex("custom"))==1; out.add(f);
         }} finally { c.close(); }
         return out;
     }
@@ -198,7 +211,8 @@ public class AppDb extends SQLiteOpenHelper {
             if(!c.moveToFirst()) return null;
             Food f=new Food(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("name"));
             f.category=c.getString(c.getColumnIndex("category")); f.kcal100=c.getDouble(c.getColumnIndex("kcal_100"));
-            f.protein100=c.getDouble(c.getColumnIndex("protein_100")); f.custom=c.getInt(c.getColumnIndex("custom"))==1; return f;
+            f.protein100=c.getDouble(c.getColumnIndex("protein_100"));
+            f.fat100=c.getDouble(c.getColumnIndex("fat_100")); f.carbs100=c.getDouble(c.getColumnIndex("carbs_100")); f.custom=c.getInt(c.getColumnIndex("custom"))==1; return f;
         } finally { c.close(); }
     }
 
@@ -206,7 +220,8 @@ public class AppDb extends SQLiteOpenHelper {
         double factor=grams/100.0;
         ContentValues v=new ContentValues(); v.put("day",day); v.put("meal",meal); v.put("food_id",food.id);
         v.put("food_name",food.name); v.put("grams",grams); v.put("kcal",food.kcal100*factor);
-        v.put("protein",food.protein100*factor); v.put("created_at",System.currentTimeMillis());
+        v.put("protein",food.protein100*factor); v.put("fat",food.fat100<0?-1:food.fat100*factor);
+        v.put("carbs",food.carbs100<0?-1:food.carbs100*factor); v.put("created_at",System.currentTimeMillis());
         return getWritableDatabase().insert("food_logs",null,v);
     }
 
@@ -216,13 +231,14 @@ public class AppDb extends SQLiteOpenHelper {
         try { while(c.moveToNext()) {
             FoodLog f=new FoodLog(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("food_name"));
             f.meal=c.getString(c.getColumnIndex("meal")); f.grams=c.getDouble(c.getColumnIndex("grams"));
-            f.kcal=c.getDouble(c.getColumnIndex("kcal")); f.protein=c.getDouble(c.getColumnIndex("protein")); out.add(f);
+            f.kcal=c.getDouble(c.getColumnIndex("kcal")); f.protein=c.getDouble(c.getColumnIndex("protein"));
+            f.fat=c.getDouble(c.getColumnIndex("fat")); f.carbs=c.getDouble(c.getColumnIndex("carbs")); out.add(f);
         }} finally { c.close(); } return out;
     }
 
     public double[] foodTotals(String day) {
-        Cursor c=getReadableDatabase().rawQuery("SELECT COALESCE(SUM(kcal),0), COALESCE(SUM(protein),0) FROM food_logs WHERE day=?",new String[]{day});
-        try { return c.moveToFirst()?new double[]{c.getDouble(0),c.getDouble(1)}:new double[]{0,0}; } finally { c.close(); }
+        Cursor c=getReadableDatabase().rawQuery("SELECT COALESCE(SUM(kcal),0), COALESCE(SUM(protein),0), COALESCE(SUM(CASE WHEN fat>=0 THEN fat ELSE 0 END),0), COALESCE(SUM(CASE WHEN carbs>=0 THEN carbs ELSE 0 END),0), COALESCE(SUM(CASE WHEN fat<0 OR carbs<0 THEN 1 ELSE 0 END),0) FROM food_logs WHERE day=?",new String[]{day});
+        try { return c.moveToFirst()?new double[]{c.getDouble(0),c.getDouble(1),c.getDouble(2),c.getDouble(3),c.getDouble(4)}:new double[]{0,0,0,0,0}; } finally { c.close(); }
     }
 
     public void deleteFoodLog(long id) { getWritableDatabase().delete("food_logs","_id=?",new String[]{String.valueOf(id)}); }
