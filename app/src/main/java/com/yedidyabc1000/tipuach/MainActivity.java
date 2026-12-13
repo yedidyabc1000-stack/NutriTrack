@@ -334,7 +334,8 @@ public class MainActivity extends android.app.Activity {
         label("היום בתזונה");
         TextView eaten=text(Math.round(totals[0])+" / "+tdee+" קלוריות",19,true);
         eaten.setTextColor(green); eaten.setGravity(Gravity.CENTER); body.addView(eaten);
-        smallNote("חלבון שנרשם: "+String.format(Locale.US,"%.1f",totals[1])+" גרם");
+        smallNote("חלבון: "+String.format(Locale.US,"%.1f",totals[1])+" ג׳ · שומן: "+String.format(Locale.US,"%.1f",totals[2])+" ג׳ · פחמימות: "+String.format(Locale.US,"%.1f",totals[3])+" ג׳");
+        if(totals[4]>0) smallNote("יש רישומי מזון ישנים שחסרים בהם ערכי שומן ופחמימות.");
         smallNote("ערכי המאכלים הם ממוצעים כלליים ל-100 גרם; במוצר ארוז עדיף להקליד ערכי תווית.");
         addProgress(tdee<=0?0:(int)Math.min(100,totals[0]*100/tdee));
         label("פעילות גופנית");
@@ -354,16 +355,19 @@ public class MainActivity extends android.app.Activity {
         AppDb.Profile p=db.getProfile();
         double[] totals=db.foodTotals(AppDb.day());
         begin("יומן תזונה",hebrewDate(Calendar.getInstance()));
-        TextView summary=text(Math.round(totals[0])+" קלוריות · "+String.format(Locale.US,"%.1f",totals[1])+" גרם חלבון",18,true);
+        TextView summary=text(Math.round(totals[0])+" קלוריות · "+String.format(Locale.US,"%.1f",totals[1])+" ג׳ חלבון",17,true);
         summary.setTextColor(blue); summary.setGravity(Gravity.CENTER); body.addView(summary);
+        smallNote("שומן: "+String.format(Locale.US,"%.1f",totals[2])+" ג׳ · פחמימות: "+String.format(Locale.US,"%.1f",totals[3])+" ג׳");
+        if(totals[4]>0) smallNote("חלק מהרישומים הישנים עדיין ללא נתוני שומן ופחמימות.");
         if(p!=null) smallNote("יעד הוצאה יומי משוער: "+dailyEnergy(p)+" קלוריות (למעקב בלבד).");
         label("מה נאכל היום");
         ArrayList<AppDb.FoodLog> logs=db.getFoodLogs(AppDb.day());
         if(logs.size()==0) smallNote("עדיין לא נרשמו מאכלים להיום.");
         for(final AppDb.FoodLog log:logs) {
             LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView info=text(log.name+" · "+Math.round(log.grams)+" גרם\n"+log.meal+" · "+Math.round(log.kcal)+" קק״ל · "+String.format(Locale.US,"%.1f",log.protein)+" ג׳ חלבון",13,false);
-            row.addView(info,new LinearLayout.LayoutParams(0,dp(55),1));
+            String macroLine=log.fat<0||log.carbs<0?"נתוני שומן/פחמימות חסרים":"שומן "+String.format(Locale.US,"%.1f",log.fat)+" ג׳ · פחמימות "+String.format(Locale.US,"%.1f",log.carbs)+" ג׳";
+            TextView info=text(log.name+" · "+Math.round(log.grams)+" גרם\n"+log.meal+" · "+Math.round(log.kcal)+" קק״ל · "+String.format(Locale.US,"%.1f",log.protein)+" ג׳ חלבון\n"+macroLine,12,false);
+            row.addView(info,new LinearLayout.LayoutParams(0,dp(68),1));
             TextView remove=compactButton("הסרה",muted,()->{db.deleteFoodLog(log.id);showNutritionDiary();},false);
             row.addView(remove,new LinearLayout.LayoutParams(dp(62),dp(38)));
             row.setPadding(dp(5),dp(3),dp(5),dp(3)); row.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(226,233,239)));
@@ -397,7 +401,7 @@ public class MainActivity extends android.app.Activity {
             if(limit==0) addChoiceButton(results,"לא נמצאו מאכלים. נסה חיפוש אחר.",()->{});
             for(int i=0;i<limit;i++) {
                 final AppDb.Food food=foods.get(i);
-                addChoiceButton(results,food.name+"\n"+Math.round(food.kcal100)+" קק״ל · "+String.format(Locale.US,"%.1f",food.protein100)+" ג׳ חלבון ל-100 גרם",
+                addChoiceButton(results,food.name+"\n"+Math.round(food.kcal100)+" קק״ל · חלבון "+String.format(Locale.US,"%.1f",food.protein100)+" ג׳\n"+(food.fat100<0||food.carbs100<0?"נתוני שומן/פחמימות לא הוגדרו":"שומן "+String.format(Locale.US,"%.1f",food.fat100)+" ג׳ · פחמימות "+String.format(Locale.US,"%.1f",food.carbs100)+" ג׳ ל-100 גרם"),
                     ()->showFoodAmountDialog(food));
             }
             if(foods.size()>limit) addChoiceButton(results,"הצג עוד תוצאות – צמצם את החיפוש",()->toast("הקלד עוד אותיות כדי לצמצם תוצאות."));
@@ -433,7 +437,7 @@ public class MainActivity extends android.app.Activity {
         final Spinner meal=new Spinner(this);
         meal.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"ארוחת בוקר","ארוחת צהריים","ארוחת ערב","ביניים"}));
         box.addView(meal);
-        new AlertDialog.Builder(this).setTitle(food.name).setMessage(Math.round(food.kcal100)+" קק״ל ו-"+String.format(Locale.US,"%.1f",food.protein100)+" גרם חלבון ל-100 גרם")
+        new AlertDialog.Builder(this).setTitle(food.name).setMessage(Math.round(food.kcal100)+" קק״ל · חלבון "+String.format(Locale.US,"%.1f",food.protein100)+" ג׳ · שומן "+(food.fat100<0?"לא ידוע":String.format(Locale.US,"%.1f",food.fat100)+" ג׳")+" · פחמימות "+(food.carbs100<0?"לא ידוע":String.format(Locale.US,"%.1f",food.carbs100)+" ג׳")+" ל-100 גרם")
             .setView(box).setPositiveButton("הוספה",(d,w)->{
                 double g=parseDouble(grams.getText().toString(),0);
                 if(g<=0 || g>3000){toast("הזן כמות תקינה בגרמים");return;}
@@ -447,11 +451,15 @@ public class MainActivity extends android.app.Activity {
         final EditText name=new EditText(this);name.setSingleLine(true);name.setHint("שם המאכל");box.addView(name);
         final EditText kcal=new EditText(this);kcal.setSingleLine(true);kcal.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);kcal.setHint("קלוריות ל-100 גרם");box.addView(kcal);
         final EditText protein=new EditText(this);protein.setSingleLine(true);protein.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);protein.setHint("חלבון בגרם ל-100 גרם");box.addView(protein);
+        final EditText fat=new EditText(this);fat.setSingleLine(true);fat.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);fat.setHint("שומן בגרם ל-100 גרם");box.addView(fat);
+        final EditText carbs=new EditText(this);carbs.setSingleLine(true);carbs.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);carbs.setHint("פחמימות בגרם ל-100 גרם");box.addView(carbs);
+        android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(box);
         new AlertDialog.Builder(this).setTitle("מאכל אישי חדש").setMessage("הכנס ערכים לפי תווית המוצר או מקור אמין, ל-100 גרם.")
-            .setView(box).setPositiveButton("שמירה",(d,w)->{
+            .setView(scroll).setPositiveButton("שמירה",(d,w)->{
                 String n=name.getText().toString().trim();double k=parseDouble(kcal.getText().toString(),-1);double pr=parseDouble(protein.getText().toString(),-1);
-                if(n.length()==0||k<0||k>1000||pr<0||pr>100){toast("בדוק את שם המאכל והערכים");return;}
-                db.addCustomFood(n,"מאכלים אישיים",k,pr);
+                double fa=parseDouble(fat.getText().toString(),-1);double ca=parseDouble(carbs.getText().toString(),-1);
+                if(n.length()==0||k<0||k>1000||pr<0||pr>100||fa<0||fa>100||ca<0||ca>100||pr+fa+ca>100.5){toast("בדוק את שם המאכל ואת ערכי התזונה ל-100 גרם");return;}
+                db.addCustomFood(n,"מאכלים אישיים",k,pr,fa,ca);
                 showFoodPicker();
             }).setNegativeButton("ביטול",null).show();
     }
