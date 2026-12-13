@@ -293,6 +293,10 @@ public class MainActivity extends android.app.Activity {
         e.setPadding(dp(8),dp(3),dp(8),dp(3));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(43)); lp.bottomMargin=dp(5);
         e.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        e.setOnFocusChangeListener((v,focused)->{
+            e.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+            ensureVisible(v);
+        });
         body.addView(e,lp);
         return e;
     }
@@ -378,6 +382,11 @@ public class MainActivity extends android.app.Activity {
         search.setSingleLine(true); search.setHint("הקלד שם מאכל"); search.setTextSize(15);
         search.setTextColor(mainText()); search.setGravity(Gravity.RIGHT);
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        search.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        search.setOnFocusChangeListener((v,focused)->{
+            search.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+            ensureVisible(v);
+        });
         body.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));
         final LinearLayout results=new LinearLayout(this); results.setOrientation(LinearLayout.VERTICAL);
         body.addView(results,new LinearLayout.LayoutParams(-1,-2));
