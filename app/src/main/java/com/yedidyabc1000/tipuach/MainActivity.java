@@ -196,10 +196,7 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void footer(String left,Runnable leftAction,String right,Runnable rightAction) {
-        LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-1,dp(44)); rlp.topMargin=dp(4); root.addView(row,rlp);
-        TextView a=footerButton(left,leftAction); TextView b=footerButton(right,rightAction);
-        row.addView(a,new LinearLayout.LayoutParams(0,-1,1)); LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-1,1); bp.leftMargin=dp(5); row.addView(b,bp);
+        // Navigation is handled by the device's physical Back key; no blue footer buttons.
     }
 
     private TextView footerButton(String value,Runnable action) {
@@ -261,22 +258,17 @@ public class MainActivity extends android.app.Activity {
         int[] domains=domainProgress(AppDb.day());
         int overall=(domains[0]+domains[1]+domains[2]+domains[3])/4;
         begin("היום שלי",homeGreeting());
-        TextView date=text(hebrewDate(Calendar.getInstance()),13,false);
+        TextView date=text(hebrewDate(Calendar.getInstance()),11,false);
         date.setTextColor(secondaryText()); date.setGravity(Gravity.CENTER);
-        body.addView(date,new LinearLayout.LayoutParams(-1,dp(27)));
+        body.addView(date,new LinearLayout.LayoutParams(-1,dp(21)));
         addCircularProgress(overall);
-        TextView count=text(overall+"% מהיום · "+s[0]+" מתוך "+s[1]+" משימות בוצעו",13,true);
+        TextView count=text(overall+"% מהיום · "+s[0]+"/"+s[1]+" משימות",11,true);
         count.setTextColor(secondaryText()); count.setGravity(Gravity.CENTER);
-        body.addView(count,new LinearLayout.LayoutParams(-1,dp(29)));
-        label("ההתקדמות לפי תחום");
+        body.addView(count,new LinearLayout.LayoutParams(-1,dp(21)));
+        TextView domainHeading=text("ההתקדמות לפי תחום",12,true);
+        domainHeading.setTextColor(secondaryText()); domainHeading.setGravity(Gravity.CENTER);
+        body.addView(domainHeading,new LinearLayout.LayoutParams(-1,dp(20)));
         addDomainProgressRings(domains);
-        addWeeklyProgress();
-        label("אפשרויות נוספות");
-        button("סטטיסטיקות ויעדים",()->showStats());
-        button("הגדרות וגיבוי",()->showSettings());
-        smallNote("בחר אחד ממעגלי התחומים כדי לפתוח את המשימות או את מעקב התזונה.");
-        smallNote("ניווט: חצים או 2/8 · אישור: Enter או 5.");
-        footer("יציאה",()->finish(),"רענון",()->showHome());
         focusFirst();
         if(pageScroll!=null) pageScroll.postDelayed(()->checkTaskWindows(),220);
     }
@@ -324,58 +316,36 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void addDomainProgressRings(int[] values) {
-        int[][] rows={{0,1},{2,3}};
-        for(int[] indexes:rows) {
-            LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2); rowLp.bottomMargin=dp(3);
-            body.addView(row,rowLp);
-            for(int index:indexes) {
-                final int domain=index;
-                LinearLayout cell=new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL);
-                cell.setGravity(Gravity.CENTER); cell.setPadding(dp(3),dp(2),dp(3),dp(2));
-                cell.setFocusable(true); cell.setFocusableInTouchMode(false); cell.setClickable(true);
-                cell.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(230,236,243)));
-                CircleProgressView ring=new CircleProgressView(this,values[index],domainName(index),domainColor(index));
-                cell.addView(ring,new LinearLayout.LayoutParams(dp(76),dp(76)));
-                cell.setOnFocusChangeListener((v,focused)->{
-                    cell.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(62,74,86):Color.rgb(230,236,243)));
-                    ensureVisible(v);
-                });
-                cell.setOnClickListener(v->{
-                    if(domain==3) showHealthHome();
-                    else showDomainTasks(domain);
-                });
-                cell.setTag("domain-"+index);
-                row.addView(cell,new LinearLayout.LayoutParams(0,dp(84),1));
-                if(index==0) row.addView(new View(this),new LinearLayout.LayoutParams(dp(7),1));
-            }
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        body.addView(row,new LinearLayout.LayoutParams(-1,dp(52)));
+        for(int index=0;index<4;index++) {
+            final int domain=index;
+            LinearLayout cell=new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER);
+            cell.setPadding(dp(1),dp(1),dp(1),dp(1));
+            cell.setFocusable(true);
+            cell.setFocusableInTouchMode(false);
+            cell.setClickable(true);
+            cell.setBackgroundColor(Color.TRANSPARENT);
+            CircleProgressView ring=new CircleProgressView(this,values[index],domainName(index),domainColor(index));
+            cell.addView(ring,new LinearLayout.LayoutParams(dp(46),dp(46)));
+            cell.setOnFocusChangeListener((v,focused)->{
+                cell.setBackgroundDrawable(focused?focusBackground():null);
+                ensureVisible(v);
+            });
+            cell.setOnClickListener(v->{
+                if(domain==3) showHealthHome();
+                else showDomainTasks(domain);
+            });
+            cell.setTag("domain-"+index);
+            row.addView(cell,new LinearLayout.LayoutParams(0,dp(52),1));
         }
     }
 
-    private void addWeeklyProgress() {
-        label("שבעת הימים האחרונים");
-        LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER);
-        body.addView(row,new LinearLayout.LayoutParams(-1,dp(58)));
-        Calendar day=Calendar.getInstance(); day.add(Calendar.DAY_OF_YEAR,-6);
-        for(int i=0;i<7;i++) {
-            int[] summary=db.summary(AppDb.day(day));
-            final int pct=summary[1]==0?0:summary[0]*100/summary[1];
-            LinearLayout cell=new LinearLayout(this); cell.setOrientation(LinearLayout.VERTICAL); cell.setGravity(Gravity.CENTER);
-            TextView dayName=text(new SimpleDateFormat("EE",new Locale("he","IL")).format(day.getTime()),9,true);
-            dayName.setGravity(Gravity.CENTER); cell.addView(dayName,new LinearLayout.LayoutParams(-1,dp(17)));
-            View dot=new View(this); GradientDrawable dotBg=new GradientDrawable();
-            dotBg.setShape(GradientDrawable.OVAL);
-            dotBg.setColor(summary[1]==0?Color.rgb(205,214,224):blendColor(Color.rgb(220,95,95),green,pct/100.0));
-            dot.setBackgroundDrawable(dotBg);
-            LinearLayout.LayoutParams dotLp=new LinearLayout.LayoutParams(dp(12),dp(12));
-            dotLp.topMargin=dp(1); dotLp.bottomMargin=dp(1); cell.addView(dot,dotLp);
-            TextView percent=text(summary[1]==0?"—":pct+"%",9,false);
-            percent.setGravity(Gravity.CENTER); percent.setTextColor(secondaryText());
-            cell.addView(percent,new LinearLayout.LayoutParams(-1,dp(17)));
-            row.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
-            day.add(Calendar.DAY_OF_YEAR,1);
-        }
-    }
+
 
     private void showDomainTasks(final int domain) {
         screen="domainTasks";
@@ -466,16 +436,11 @@ public class MainActivity extends android.app.Activity {
     }
 
     private void addCircularProgress(int percent) {
-        LinearLayout card=new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(8),dp(8),dp(8),dp(8));
-        card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(65,76,88):Color.rgb(229,236,243)));
         CircleProgressView ring=new CircleProgressView(this,Math.max(0,Math.min(100,percent)),"הושלמו");
-        card.addView(ring,new LinearLayout.LayoutParams(dp(148),dp(148)));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.topMargin=dp(5); lp.bottomMargin=dp(3);
-        body.addView(card,lp);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(96),dp(96));
+        lp.gravity=Gravity.CENTER_HORIZONTAL;
+        lp.topMargin=dp(1); lp.bottomMargin=dp(1);
+        body.addView(ring,lp);
     }
 
     private int blendColor(int start,int end,double amount) {
@@ -498,32 +463,44 @@ public class MainActivity extends android.app.Activity {
         LinearLayout.LayoutParams rowLp=new LinearLayout.LayoutParams(-1,-2);
         rowLp.topMargin=dp(5); rowLp.bottomMargin=dp(7);
         body.addView(row,rowLp);
-        View calories=macroCard("קלוריות",totals[0],calorieTarget,"קק״ל",Color.rgb(239,245,255));
-        View protein=macroCard("חלבון",totals[1],proteinTarget,"ג׳",Color.rgb(237,248,242));
-        row.addView(calories,new LinearLayout.LayoutParams(0,dp(133),1));
-        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,dp(133),1);
+        View calories=macroCard("קלוריות",totals[0],calorieTarget,"קק״ל",Color.rgb(218,234,255));
+        View protein=macroCard("חלבון",totals[1],proteinTarget,"ג׳",Color.rgb(213,247,226));
+        row.addView(calories,new LinearLayout.LayoutParams(0,dp(128),1));
+        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,dp(128),1);
         second.leftMargin=dp(7); row.addView(protein,second);
+    }
+
+    private int macroAccent(String title) {
+        if(title.contains("קלוריות")) return Color.rgb(36,112,231);
+        if(title.contains("חלבון")) return Color.rgb(18,158,91);
+        if(title.contains("שומ")) return Color.rgb(232,125,24);
+        return Color.rgb(132,82,213);
     }
 
     private View macroCard(String title,double value,double target,String unit,int tint) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(10),dp(9),dp(10),dp(8));
+        card.setPadding(dp(7),dp(6),dp(7),dp(6));
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackgroundDrawable(buttonBackground(isDark()?panelColor():tint,isDark()?Color.rgb(72,85,98):Color.rgb(222,231,240)));
-        TextView heading=text(title,13,true);
-        heading.setTextColor(secondaryText());
-        card.addView(heading,new LinearLayout.LayoutParams(-1,dp(22)));
-        TextView number=text(Math.round(value)+" "+unit,21,true);
-        number.setTextColor(macroColor(value,target));
+        int accent=macroAccent(title);
+        card.setBackgroundDrawable(buttonBackground(isDark()?panelColor():tint,isDark()?accent:accent));
+        TextView heading=text(title,11,true);
+        heading.setTextColor(accent);
+        heading.setSingleLine(true);
+        card.addView(heading,new LinearLayout.LayoutParams(-1,dp(19)));
+        TextView number=text(String.valueOf(Math.round(value)),21,true);
+        number.setTextColor(accent);
+        number.setSingleLine(true);
         number.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        card.addView(number,new LinearLayout.LayoutParams(-1,dp(35)));
-        TextView targetText=text("מתוך "+Math.round(target)+" "+unit,11,false);
+        card.addView(number,new LinearLayout.LayoutParams(-1,dp(28)));
+        TextView targetText=text(unit+" · יעד "+Math.round(target),9,true);
         targetText.setTextColor(secondaryText());
-        card.addView(targetText,new LinearLayout.LayoutParams(-1,dp(22)));
+        targetText.setSingleLine(true);
+        targetText.setTextScaleX(0.9f);
+        card.addView(targetText,new LinearLayout.LayoutParams(-1,dp(17)));
         LinearLayout track=new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
-        track.setBackgroundDrawable(buttonBackground(isDark()?Color.rgb(62,72,82):Color.rgb(222,231,240),isDark()?Color.rgb(62,72,82):Color.rgb(222,231,240)));
+        track.setBackgroundDrawable(buttonBackground(isDark()?Color.rgb(62,72,82):Color.rgb(207,218,232),isDark()?Color.rgb(62,72,82):Color.rgb(207,218,232)));
         track.setPadding(0,0,0,0);
         LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(8));
         trackLp.topMargin=dp(5);
@@ -541,10 +518,10 @@ public class MainActivity extends android.app.Activity {
     private void addMacroSummaryRow(double fat,double fatTarget,double carbs,double carbsTarget) {
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(7); body.addView(row,lp);
-        View fats=macroCard("שומנים",fat,fatTarget,"ג׳",Color.rgb(255,244,231));
-        View carbohydrates=macroCard("פחמימות",carbs,carbsTarget,"ג׳",Color.rgb(243,239,252));
-        row.addView(fats,new LinearLayout.LayoutParams(0,dp(133),1));
-        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,dp(133),1);
+        View fats=macroCard("שומנים",fat,fatTarget,"ג׳",Color.rgb(255,231,202));
+        View carbohydrates=macroCard("פחמימות",carbs,carbsTarget,"ג׳",Color.rgb(235,222,255));
+        row.addView(fats,new LinearLayout.LayoutParams(0,dp(128),1));
+        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,dp(128),1);
         second.leftMargin=dp(7); row.addView(carbohydrates,second);
     }
 
@@ -882,14 +859,47 @@ public class MainActivity extends android.app.Activity {
         focusFirst();
     }
 
+    private TextView exerciseFieldLabel(String value) {
+        TextView caption=text(value,13,true);
+        caption.setTextColor(secondaryText());
+        caption.setPadding(dp(2),dp(4),dp(2),dp(2));
+        return caption;
+    }
+
+    private void styleExerciseField(EditText field) {
+        field.setTextSize(16);
+        field.setTextColor(mainText());
+        field.setSingleLine(true);
+        field.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        field.setPadding(dp(8),dp(3),dp(8),dp(3));
+        field.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        field.setOnFocusChangeListener((v,focused)->{
+            field.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
+        });
+    }
+
     private void showExerciseEntryDialog(final AppDb.Exercise exercise) {
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(10),0,dp(10),0);
-        final EditText weight=new EditText(this);weight.setSingleLine(true);weight.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        weight.setHint("משקל בקילוגרמים (0 לתרגיל גוף)");weight.setText("0");box.addView(weight);
-        final EditText sets=new EditText(this);sets.setSingleLine(true);sets.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);sets.setHint("מספר סטים");sets.setText("3");box.addView(sets);
-        final EditText reps=new EditText(this);reps.setSingleLine(true);reps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);reps.setHint("חזרות בכל סט");reps.setText("10");box.addView(reps);
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(10),dp(2),dp(10),dp(2));
+        box.addView(exerciseFieldLabel("משקל (בקילוגרמים; 0 לתרגיל ללא משקל)"));
+        final EditText weight=new EditText(this);
+        weight.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        weight.setHint("למשל 20"); weight.setText("0");
+        styleExerciseField(weight); box.addView(weight,new LinearLayout.LayoutParams(-1,dp(40)));
+        box.addView(exerciseFieldLabel("מספר סטים"));
+        final EditText sets=new EditText(this);
+        sets.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        sets.setHint("למשל 3"); sets.setText("3");
+        styleExerciseField(sets); box.addView(sets,new LinearLayout.LayoutParams(-1,dp(40)));
+        box.addView(exerciseFieldLabel("חזרות בכל סט"));
+        final EditText reps=new EditText(this);
+        reps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        reps.setHint("למשל 10"); reps.setText("10");
+        styleExerciseField(reps); box.addView(reps,new LinearLayout.LayoutParams(-1,dp(40)));
         new AlertDialog.Builder(this).setTitle(exercise.name).setView(box).setPositiveButton("הוספה",(d,w)->{
-            double kg=parseDouble(weight.getText().toString(),0);int s=parseInt(sets.getText().toString(),0);int r=parseInt(reps.getText().toString(),0);
+            double kg=parseDouble(weight.getText().toString(),0);
+            int s=parseInt(sets.getText().toString(),0),r=parseInt(reps.getText().toString(),0);
             if(kg<0||kg>600||s<1||s>30||r<1||r>200){toast("בדוק משקל, סטים וחזרות");return;}
             workoutDraft.add(new DraftExercise(exercise,kg,s,r));showWorkoutEditor();
         }).setNegativeButton("ביטול",(d,w)->showExercisePicker()).show();
@@ -1603,6 +1613,15 @@ public class MainActivity extends android.app.Activity {
         if(next!=null && next.isFocusable()) next.requestFocus();
     }
 
+    private void showQuickMenu() {
+        final String[] options={"סטטיסטיקות ויעדים","הגדרות וגיבוי"};
+        new AlertDialog.Builder(this).setTitle("תפריט")
+            .setItems(options,(dialog,which)->{
+                if(which==0) showStats();
+                else if(which==1) showSettings();
+            }).setNegativeButton("סגירה",null).show();
+    }
+
     private void toast(String value) { Toast.makeText(this,value,Toast.LENGTH_LONG).show(); }
 
     @Override public void onBackPressed() {
@@ -1623,7 +1642,17 @@ public class MainActivity extends android.app.Activity {
     }
 
     @Override public boolean onKeyDown(int keyCode,KeyEvent event) {
-        if(keyCode==KeyEvent.KEYCODE_SOFT_LEFT) { if(mandatoryProfile){toast("יש להשלים את הפרופיל.");return true;} showHome(); return true; }
+        if(keyCode==KeyEvent.KEYCODE_MENU || keyCode==KeyEvent.KEYCODE_SOFT_LEFT) {
+            if(mandatoryProfile){toast("יש להשלים את הפרופיל.");return true;}
+            showQuickMenu();
+            return true;
+        }
+        if(keyCode==KeyEvent.KEYCODE_BACK) {
+            View current=getCurrentFocus();
+            if(current instanceof EditText) return super.onKeyDown(keyCode,event);
+            onBackPressed();
+            return true;
+        }
         if(keyCode==KeyEvent.KEYCODE_SOFT_RIGHT) { onBackPressed(); return true; }
         View focused=getCurrentFocus();
         if(focused instanceof EditText) return super.onKeyDown(keyCode,event);
