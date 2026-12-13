@@ -253,8 +253,7 @@ public class MainActivity extends android.app.Activity {
         final EditText age=numberField("גיל בשנים",old==null?"":String.valueOf(old.age),false);
         final EditText height=numberField("גובה בסנטימטרים",old==null?"":String.valueOf(old.heightCm),true);
         final EditText weight=numberField("משקל בקילוגרמים",old==null?"":String.valueOf(old.weightKg),true);
-        final EditText waist=numberField("היקף מותניים בסנטימטרים (רשות)",old==null||old.waistCm<=0?"":String.valueOf(old.waistCm),true);
-        body.addView(age); body.addView(height); body.addView(weight); body.addView(waist);
+        final EditText waist=numberField("היקף מותניים בסנטימטרים – מדד הצי האמריקאי (רשות)",old==null||old.waistCm<=0?"":String.valueOf(old.waistCm),true);
         label("רמת פעילות יומיומית");
         final String[] activityNames={"מעט מאוד – רוב היום בישיבה","פעילות קלה – הליכות קצרות","פעילות בינונית – תנועה קבועה","פעילות גבוהה – יום פעיל","פעילות גבוהה מאוד"};
         final double[] factors={1.20,1.375,1.55,1.725,1.90};
@@ -266,6 +265,12 @@ public class MainActivity extends android.app.Activity {
         }
         body.addView(activity,new LinearLayout.LayoutParams(-1,dp(44)));
         smallNote("ההוצאה הקלורית היא אומדן לפי גיל, גובה, משקל ורמת פעילות. היא אינה מדידה רפואית.");
+        if(p.waistCm>0 && p.heightCm>0) {
+            double ratio=p.waistCm/p.heightCm;
+            TextView navy=text("מדד הצי האמריקאי – יחס מותניים/גובה: "+String.format(Locale.US,"%.4f",ratio),14,true);
+            navy.setTextColor(ratio<0.55?green:blue); body.addView(navy);
+            smallNote(ratio<0.55?"היחס נמוך מסף 0.55 בשלב הסינון של מדריך הצי האמריקאי.":"היחס מגיע לסף 0.55 של שלב הסינון; מדריך הצי מפנה למדידת הרכב גוף בשלב נוסף.");
+        }
         smallNote("היקף המותניים נשמר כנתון נוסף למדד הרכב הגוף; הוא אינו משמש לחישוב קלוריות.");
         button(firstTime?"שמירת הפרופיל והמשך":"שמירת שינויים",()->{
             int a=parseInt(age.getText().toString(),0);
