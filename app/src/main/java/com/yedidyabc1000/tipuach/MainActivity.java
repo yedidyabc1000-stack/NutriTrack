@@ -179,7 +179,7 @@ public class MainActivity extends android.app.Activity {
         focusFirst();
     }
 
-        private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
+    private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
 
     private void begin(String title,String subtitle) {
         root = new LinearLayout(this);
@@ -960,7 +960,7 @@ public class MainActivity extends android.app.Activity {
         focusFirst();
     }
 
-        private void addCaloriesHero(double consumed,int target) {
+    private void addCaloriesHero(double consumed,int target) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
@@ -1152,7 +1152,7 @@ public class MainActivity extends android.app.Activity {
 
         search.setOnKeyListener((v,keyCode,event)->{
             if(event.getAction()==KeyEvent.ACTION_DOWN &&
-                (keyCode==KeyEvent.KEYCODE_DPAD_CENTER || keyCode==KeyEvent.KEYCODE_ENTER)) {
+                (keyCode==KeyEvent.KEYCODE_DPAD_CENTER || keyCode==KeyEvent.KEYCODE_ENTER || keyCode==KeyEvent.KEYCODE_5)) {
                 runSearch[0].run();
                 return true;
             }
