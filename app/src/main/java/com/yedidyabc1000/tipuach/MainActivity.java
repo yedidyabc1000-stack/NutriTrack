@@ -823,50 +823,54 @@ public class MainActivity extends android.app.Activity {
         AppDb.Profile p=db.getProfile();
         if(p==null){showProfileWizard(true);return;}
         double[] totals=db.foodTotals(AppDb.day());
-        begin("מאזן",hebrewDate(Calendar.getInstance()));
-        TextView greeting=text(homeGreeting(),14,true);
-        greeting.setTextColor(isDark()?mainText():Color.rgb(54,88,126));
-        greeting.setGravity(Gravity.CENTER);
-        greeting.setPadding(0,dp(1),0,dp(3));
-        body.addView(greeting,new LinearLayout.LayoutParams(-1,dp(25)));
+        begin("", "מאזן יומי · "+hebrewDate(Calendar.getInstance()));
         addCaloriesHero(totals[0],calorieTarget(p));
         addDashboardMacro("חלבון",totals[1],proteinTarget(p),"גרם",Color.rgb(36,153,100));
         addDashboardMacro("פחמימות",totals[3],carbTarget(p),"גרם",Color.rgb(218,143,43));
         addDashboardMacro("שומנים",totals[2],fatTarget(p),"גרם",Color.rgb(133,99,190));
-        smallNote("להוספת אוכל: לחץ על המקש שמעל המקש הירוק.");
-        button("יומן האכילה של היום",()->showNutritionDiary());
+        smallNote("יומן אכילה: כרטיס הקלוריות · הוספה: מקש התפריט");
         focusFirst();
     }
+
 
     private void addCaloriesHero(double consumed,int target) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(12),dp(8),dp(12),dp(8));
+        card.setPadding(dp(10),dp(6),dp(10),dp(6));
         int accent=Color.rgb(43,119,204);
-        card.setBackgroundDrawable(buttonBackground(isDark()?panelColor():Color.rgb(231,241,253),accent));
+        GradientDrawable normalCardBackground=buttonBackground(isDark()?panelColor():Color.rgb(231,241,253),accent);
+        card.setBackgroundDrawable(normalCardBackground);
+        card.setFocusable(true);
+        card.setFocusableInTouchMode(false);
+        card.setClickable(true);
+        card.setOnFocusChangeListener((v,focused)->{
+            card.setBackgroundDrawable(focused?focusBackground():normalCardBackground);
+            ensureVisible(v);
+        });
+        card.setOnClickListener(v->showNutritionDiary());
         TextView heading=text("קלוריות שנצרכו היום",14,true);
         heading.setTextColor(accent);
         heading.setGravity(Gravity.CENTER);
         heading.setPadding(0,0,0,0);
-        card.addView(heading,new LinearLayout.LayoutParams(-1,dp(21)));
+        card.addView(heading,new LinearLayout.LayoutParams(-1,dp(18)));
         TextView amount=text(String.format(Locale.US,"%,d",Math.round(consumed)),31,true);
         amount.setTextColor(accent);
         amount.setGravity(Gravity.CENTER);
         amount.setPadding(0,0,0,0);
         amount.setIncludeFontPadding(false);
-        card.addView(amount,new LinearLayout.LayoutParams(-1,dp(39)));
+        card.addView(amount,new LinearLayout.LayoutParams(-1,dp(34)));
         TextView targetText=text("מתוך יעד של "+String.format(Locale.US,"%,d",target)+" קלוריות",11,false);
         targetText.setTextColor(secondaryText());
         targetText.setGravity(Gravity.CENTER);
         targetText.setPadding(0,0,0,0);
-        card.addView(targetText,new LinearLayout.LayoutParams(-1,dp(19)));
+        card.addView(targetText,new LinearLayout.LayoutParams(-1,dp(16)));
         LinearLayout track=new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
         track.setBackgroundDrawable(buttonBackground(isDark()?Color.rgb(63,75,88):Color.rgb(205,222,242),isDark()?Color.rgb(63,75,88):Color.rgb(205,222,242)));
-        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(10));
-        trackLp.topMargin=dp(5);
-        trackLp.bottomMargin=dp(4);
+        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(8));
+        trackLp.topMargin=dp(3);
+        trackLp.bottomMargin=dp(2);
         card.addView(track,trackLp);
         float fill=target<=0?0:(float)Math.max(0,Math.min(1,consumed/target));
         View filled=new View(this);
@@ -880,8 +884,8 @@ public class MainActivity extends android.app.Activity {
         remainingText.setGravity(Gravity.CENTER);
         remainingText.setPadding(0,0,0,0);
         remainingText.setTextColor(remaining>=0?Color.rgb(38,133,91):Color.rgb(205,75,75));
-        card.addView(remainingText,new LinearLayout.LayoutParams(-1,dp(18)));
-        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,dp(126));
+        card.addView(remainingText,new LinearLayout.LayoutParams(-1,dp(16)));
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(-1,dp(108));
         cardLp.topMargin=dp(4);
         cardLp.bottomMargin=dp(7);
         body.addView(card,cardLp);
@@ -890,27 +894,27 @@ public class MainActivity extends android.app.Activity {
     private void addDashboardMacro(String title,double value,double target,String unit,int tint) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(9),dp(5),dp(9),dp(5));
+        card.setPadding(dp(9),dp(3),dp(9),dp(3));
         card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(74,84,95):blendColor(Color.WHITE,tint,0.48)));
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name=text(title,14,true);
+        TextView name=text(title,13,true);
         name.setTextColor(tint);
         name.setPadding(0,0,0,0);
-        top.addView(name,new LinearLayout.LayoutParams(0,dp(21),1));
-        TextView amount=text(String.format(Locale.US,"%.0f / %.0f %s",value,target,unit),12,true);
+        top.addView(name,new LinearLayout.LayoutParams(0,dp(18),1));
+        TextView amount=text(String.format(Locale.US,"%.0f / %.0f %s",value,target,unit),11,true);
         amount.setTextColor(mainText());
         amount.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
         amount.setPadding(0,0,0,0);
-        top.addView(amount,new LinearLayout.LayoutParams(-2,dp(21)));
-        card.addView(top,new LinearLayout.LayoutParams(-1,dp(21)));
+        top.addView(amount,new LinearLayout.LayoutParams(-2,dp(18)));
+        card.addView(top,new LinearLayout.LayoutParams(-1,dp(18)));
         LinearLayout track=new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
         int trackColor=isDark()?Color.rgb(65,75,86):Color.rgb(230,234,239);
         track.setBackgroundDrawable(buttonBackground(trackColor,trackColor));
-        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(7));
-        trackLp.topMargin=dp(3);
+        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(6));
+        trackLp.topMargin=dp(2);
         card.addView(track,trackLp);
         float fill=target<=0?0:(float)Math.max(0,Math.min(1,value/target));
         View done=new View(this);
@@ -918,8 +922,8 @@ public class MainActivity extends android.app.Activity {
         track.addView(done,new LinearLayout.LayoutParams(0,-1,fill));
         View left=new View(this);
         track.addView(left,new LinearLayout.LayoutParams(0,-1,1f-fill));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(39));
-        lp.bottomMargin=dp(5);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(34));
+        lp.bottomMargin=dp(3);
         body.addView(card,lp);
     }
 
@@ -1020,10 +1024,10 @@ public class MainActivity extends android.app.Activity {
                 final AppDb.Food food=foods.get(i);
                 String macroText="ל-100 גרם: "+Math.round(food.kcal100)+" קק״ל · חלבון "+String.format(Locale.US,"%.1f",food.protein100)+" ג׳";
                 if(food.fat100>=0 && food.carbs100>=0)
-                    macroText+="\\nשומן "+String.format(Locale.US,"%.1f",food.fat100)+" ג׳ · פחמימות "+String.format(Locale.US,"%.1f",food.carbs100)+" ג׳";
+                    macroText+="\nשומן "+String.format(Locale.US,"%.1f",food.fat100)+" ג׳ · פחמימות "+String.format(Locale.US,"%.1f",food.carbs100)+" ג׳";
                 String portionText=food.servingGrams>0 && food.servingName!=null && food.servingName.length()>0
-                    ?"\\nמנה: 1 "+food.servingName+" ("+Math.round(food.servingGrams)+" גרם)":"";
-                addChoiceButton(results,food.name+"\\n"+macroText+portionText,()->showFoodAmountDialog(food));
+                    ?"\nמנה: 1 "+food.servingName+" ("+Math.round(food.servingGrams)+" גרם)":"";
+                addChoiceButton(results,food.name+"\n"+macroText+portionText,()->showFoodAmountDialog(food));
             }
             if(foods.size()>limit) addChoiceButton(results,"מוצגות 45 תוצאות ראשונות – צמצם את החיפוש.",()->{});
         };
