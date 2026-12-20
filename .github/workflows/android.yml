@@ -1,4 +1,4 @@
-name: Build and publish Tipuach APK
+name: Build and publish Nutrition Balance APK
 
 on:
   push:
@@ -58,9 +58,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: qin-build-${{ github.run_number }}
-          name: "היום שלי · Qin S1+ · build ${{ github.run_number }}"
+          name: "מאזן תזונה · Qin S1+ · build ${{ github.run_number }}"
           body: |
-            APK חתום להתקנה ולבדיקה ב-Qin S1+ (Android 4.4 ומעלה).
+            APK חתום של מאזן תזונה להתקנה ולבדיקה ב-Qin S1+ (Android 4.4 ומעלה).
             מפתח החתימה בגרסה זו הוא מפתח בדיקה של Gradle.
           files: app/build/outputs/apk/release/app-release.apk
           fail_on_unmatched_files: true
