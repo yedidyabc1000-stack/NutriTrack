@@ -733,7 +733,7 @@ public class MainActivity extends android.app.Activity {
         userName.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
         LinearLayout.LayoutParams nameLp=new LinearLayout.LayoutParams(-1,dp(44)); nameLp.bottomMargin=dp(5); body.addView(userName,nameLp);
         userName.setOnFocusChangeListener((v,focused)->{userName.setBackgroundDrawable(focused?focusBackground():buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));ensureVisible(v);});
-        label("נתונים אישיים");
+        label("נתונים לחישוב יעד התזונה");
         final Spinner sex=new Spinner(this);
         sex.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"גבר","אישה"}));
         if(old!=null && "female".equals(old.sex)) sex.setSelection(1);
@@ -742,7 +742,6 @@ public class MainActivity extends android.app.Activity {
         final EditText age=numberField("גיל בשנים",old==null?"":String.valueOf(old.age),false);
         final EditText height=numberField("גובה בסנטימטרים",old==null?"":String.valueOf(old.heightCm),true);
         final EditText weight=numberField("משקל בקילוגרמים",old==null?"":String.valueOf(old.weightKg),true);
-        final EditText waist=numberField("היקף מותניים בסנטימטרים – רשות",old==null||old.waistCm<=0?"":String.valueOf(old.waistCm),true);
 
         label("המטרה שלך");
         final String[] goalCodes={"maintain","muscle_gain","cut"};
@@ -767,14 +766,12 @@ public class MainActivity extends android.app.Activity {
         }
         body.addView(activity,new LinearLayout.LayoutParams(-1,dp(44)));
         smallNote("ההוצאה הקלורית היא אומדן לפי גיל, גובה, משקל ורמת פעילות; אינה מדידה.");
-        smallNote("יחס מותניים/גובה הוא מדד סינון נפרד, ואינו משמש לחישוב הקלוריות.");
         button(firstTime?"שמירת הפרופיל והמשך":"שמירת שינויים",()->{
             int a=parseInt(age.getText().toString(),0);
             double h=parseDouble(height.getText().toString(),0);
             double w=parseDouble(weight.getText().toString(),0);
-            double wa=parseDouble(waist.getText().toString(),0);
             int idx=activity.getSelectedItemPosition();
-            if(a<19 || a>100 || h<100 || h>230 || w<30 || w>300 || wa<0 || wa>200) {
+            if(a<19 || a>100 || h<100 || h>230 || w<30 || w>300) {
                 toast("בדוק את הגיל, הגובה והמשקל. החישוב מיועד למבוגרים מגיל 19.");
                 return;
             }
@@ -782,7 +779,7 @@ public class MainActivity extends android.app.Activity {
             if(firstTime && enteredName.length()==0){toast("יש להזין שם כדי להמשיך");return;}
             if(enteredName.length()>0) db.setSetting("user_name",enteredName);
             db.setSetting("name_setup_done","1");
-            db.saveProfile(sex.getSelectedItemPosition()==0?"male":"female",a,h,w,wa,factors[idx],activityNames[idx]);
+            db.saveProfile(sex.getSelectedItemPosition()==0?"male":"female",a,h,w,0,factors[idx],activityNames[idx]);
             db.setSetting("fitness_goal",goalCodes[goal.getSelectedItemPosition()]);
             mandatoryProfile=false;
             showHome();
@@ -969,7 +966,8 @@ public class MainActivity extends android.app.Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);body.addView(row,lp);
         }
         button("+ רישום מאכל",()->openFoodPickerFrom("nutritionDiary"));
-        button("הוספת מאכל אישי",()->addCustomFoodDialog());
+        button("הוספת מאכל אישי",()->{foodPickerReturnScreen="nutritionDiary";addCustomFoodDialog();});
+        button("עדכון נתונים ויעד תזונתי",()->showProfileWizard(false));
         footer("תזונה וכושר",()->showHealthHome(),"בית",()->showHome());
         focusFirst();
     }
@@ -1039,6 +1037,7 @@ public class MainActivity extends android.app.Activity {
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
         refresh.run();
+        button("הוספת מאכל אישי למאגר",()->addCustomFoodDialog());
         focusFirst();
     }
 
