@@ -516,6 +516,59 @@ public final class NutritionData {
         return "";
     }
 
-    private static double[] estimateMacros(
+    private static double[] estimateMacros(String category,String name,double kcal,double protein) {
+        double fat=0.5, carbs=0.0;
+        if("פירות".equals(category) || "ירקות".equals(category)) {
+            fat=name.contains("אבוקדו")?14.7:0.3; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+        } else if("לחם ודגנים".equals(category)) {
+            fat=name.contains("גרנולה")?14.0:(name.contains("קוואקר")?6.5:(name.contains("קרקר")?9.0:3.0));
+            carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+        } else if("דגנים ותוספות".equals(category)) {
+            fat=name.contains("פירה")?3.0:0.8; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+        } else if("מוצרי חלב וביצים".equals(category)) {
+            if(name.contains("חמאה")) { fat=81.0; carbs=0.1; }
+            else if(name.contains("חלמון")) { fat=27.0; carbs=3.6; }
+            else if(name.contains("ביצה")) { fat=10.6; carbs=1.1; }
+            else {
+                carbs=name.contains("יוגורט")?6.0:(name.contains("חלב")?5.0:3.0);
+                fat=Math.max(0.2,(kcal-4.0*protein-4.0*carbs)/9.0);
+            }
+        } else if("בשר ועוף".equals(category) || "דגים".equals(category)) {
+            carbs=(name.contains("נקניק")||name.contains("פסטרמה"))?2.0:0.0;
+            fat=Math.max(0.2,(kcal-4.0*protein-4.0*carbs)/9.0);
+        } else if("קטניות".equals(category)) {
+            fat=0.7; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+        } else if("אגוזים וזרעים".equals(category)) {
+            carbs=(name.contains("צ׳יה")||name.contains("ציה")||name.contains("פשתן"))?29.0:18.0;
+            fat=Math.max(0.2,(kcal-4.0*protein-4.0*carbs)/9.0);
+        } else if("ממרחים ורטבים".equals(category)) {
+            if(name.contains("שמן")) { fat=100.0; carbs=0.0; }
+            else if(name.contains("מיונז")) { fat=75.0; carbs=1.0; }
+            else if(name.contains("טחינה")) { fat=25.0; carbs=10.0; }
+            else if(name.contains("חומוס")) { fat=17.0; carbs=14.0; }
+            else if(name.contains("דבש")||name.contains("ריבה")||name.contains("סילאן")||name.contains("קטשופ")) {
+                fat=0.2; carbs=Math.max(0.0,(kcal-4.0*protein)/4.0);
+            } else { fat=3.0; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0); }
+        } else if("מאכלים ישראליים".equals(category)) {
+            if(name.contains("סלט ירקות")) { fat=name.contains("שמן")?5.0:0.3; carbs=4.0; }
+            else if(name.contains("מרק")) { fat=1.5; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0); }
+            else if(name.contains("חביתה")||name.contains("שקשוקה")) { fat=8.0; carbs=4.0; }
+            else if(name.contains("שניצל")||name.contains("בורקס")||name.contains("פיצה")||name.contains("קיש")||name.contains("לביבה")) {
+                fat=12.0; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+            } else { fat=5.0; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0); }
+        } else if("ממתקים וחטיפים".equals(category)) {
+            if(name.contains("מרשמלו")||name.contains("סורבה")||name.contains("בייגלה")) fat=2.0;
+            else if(name.contains("שוקולד")||name.contains("חלבה")||name.contains("צ׳יפס")||name.contains("וופל")) fat=30.0;
+            else if(name.contains("עוג")||name.contains("עוגי")) fat=17.0;
+            else fat=10.0;
+            carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+        } else if("משקאות".equals(category)) {
+            fat=name.contains("חלב")?2.0:0.2; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+        } else {
+            fat=1.0; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+        }
+        return new double[]{round(fat),round(carbs)};
+    }
+
     private static double round(double value) { return Math.round(Math.max(0.0,value)*10.0)/10.0; }
 }
