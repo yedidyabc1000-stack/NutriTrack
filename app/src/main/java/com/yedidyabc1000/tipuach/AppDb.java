@@ -15,7 +15,7 @@ import java.util.Comparator;
 
 public class AppDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "tipuach.db";
-    private static final int DB_VERSION = 7;
+    private static final int DB_VERSION = 8;
 
     public static class Category {
         public long id;
@@ -161,12 +161,17 @@ public class AppDb extends SQLiteOpenHelper {
                 db.execSQL("UPDATE food_logs SET fat=COALESCE((SELECT CASE WHEN f.fat_100>=0 THEN f.fat_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1), carbs=COALESCE((SELECT CASE WHEN f.carbs_100>=0 THEN f.carbs_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1)");
             }
         }
+        if (oldVersion < 8) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_category_name ON foods(category,name)");
+            NutritionData.seed(db);
+        }
     }
 
     private void createHealthTables(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS profile (_id INTEGER PRIMARY KEY CHECK(_id=1), sex TEXT NOT NULL, age INTEGER NOT NULL, height_cm REAL NOT NULL, weight_kg REAL NOT NULL, waist_cm REAL DEFAULT 0, activity_factor REAL NOT NULL, activity_name TEXT NOT NULL, updated_on TEXT NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS foods (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, kcal_100 REAL NOT NULL, protein_100 REAL NOT NULL, fat_100 REAL NOT NULL DEFAULT -1, carbs_100 REAL NOT NULL DEFAULT -1, serving_name TEXT NOT NULL DEFAULT '', serving_grams REAL NOT NULL DEFAULT 0, search_aliases TEXT NOT NULL DEFAULT '', custom INTEGER DEFAULT 0)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_name ON foods(name)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_category_name ON foods(category,name)");
         db.execSQL("CREATE TABLE IF NOT EXISTS food_logs (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, meal TEXT NOT NULL, food_id INTEGER, food_name TEXT NOT NULL, grams REAL NOT NULL, kcal REAL NOT NULL, protein REAL NOT NULL, fat REAL NOT NULL DEFAULT -1, carbs REAL NOT NULL DEFAULT -1, quantity_label TEXT NOT NULL DEFAULT '', quantity_count REAL NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_logs_day ON food_logs(day)");
         db.execSQL("CREATE TABLE IF NOT EXISTS exercises (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, category TEXT NOT NULL, met REAL NOT NULL)");
@@ -217,24 +222,53 @@ public class AppDb extends SQLiteOpenHelper {
 
     public ArrayList<Food> getFoods(String query,String category) {
         ArrayList<Food> out=new ArrayList<Food>();
-        String selection=null;
-        String[] args=null;
-        if(category!=null && !"הכל".equals(category)) { selection="category=?"; args=new String[]{category}; }
-        Cursor c=getReadableDatabase().query("foods",null,selection,args,null,null,"name COLLATE NOCASE");
-        try { while(c.moveToNext()) {
-            Food f=readFood(c);
-            String q=query==null?"":query.trim();
-            if(q.length()==0 || scoreFood(f,q)>=0) out.add(f);
-        }} finally { c.close(); }
-        final String q=query==null?"":query.trim();
-        if(q.length()>0) Collections.sort(out,new Comparator<Food>() {
+        String normalized=normalizeFoodText(query);
+        ArrayList<String> args=new ArrayList<String>();
+        StringBuilder selection=new StringBuilder();
+        if(category!=null && !"הכל".equals(category)) {
+            selection.append("category=?");
+            args.add(category);
+        }
+        if(normalized.length()>0) {
+            String[] tokens=normalized.split(" ");
+            for(String token:tokens) {
+                if(token.length()==0) continue;
+                if(selection.length()>0) selection.append(" AND ");
+                selection.append("(name LIKE ? OR search_aliases LIKE ?)");
+                String pattern="%"+token+"%";
+                args.add(pattern);
+                args.add(pattern);
+            }
+        }
+        SQLiteDatabase database=getReadableDatabase();
+        Cursor c=database.query("foods",null,selection.length()==0?null:selection.toString(),
+            args.isEmpty()?null:args.toArray(new String[args.size()]),null,null,"name COLLATE NOCASE");
+        try {
+            while(c.moveToNext()) out.add(readFood(c));
+        } finally { c.close(); }
+
+        // Typo tolerance is used only when normal SQL matching found no results.
+        if(out.isEmpty() && normalized.length()>=4) {
+            String fallbackSelection=(category==null || "הכל".equals(category))?null:"category=?";
+            String[] fallbackArgs=fallbackSelection==null?null:new String[]{category};
+            Cursor fallback=database.query("foods",null,fallbackSelection,fallbackArgs,null,null,"name COLLATE NOCASE");
+            try {
+                while(fallback.moveToNext()) {
+                    Food f=readFood(fallback);
+                    if(scoreFood(f,normalized)>=30) out.add(f);
+                }
+            } finally { fallback.close(); }
+        }
+
+        if(normalized.length()>0) Collections.sort(out,new Comparator<Food>() {
             @Override public int compare(Food a,Food b) {
-                int score=Integer.compare(scoreFood(a,q),scoreFood(b,q));
+                int score=Integer.compare(scoreFood(a,normalized),scoreFood(b,normalized));
                 return score!=0?score:a.name.compareToIgnoreCase(b.name);
             }
         });
         return out;
     }
+
 
     private Food readFood(Cursor c) {
         Food f=new Food();
