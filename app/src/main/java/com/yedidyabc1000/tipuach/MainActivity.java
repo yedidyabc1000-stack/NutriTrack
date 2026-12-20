@@ -1385,56 +1385,57 @@ public class MainActivity extends android.app.Activity {
         foodPickerForMeal=false;
         if(savedMealDraft==null) savedMealDraft=new ArrayList<AppDb.SavedMealItem>();
         begin("יצירת ארוחה שמורה","הרכב ארוחה מכמה מאכלים ושמור אותה לשימוש חוזר");
-        final EditText name=new EditText(this);
-        name.setSingleLine(true);
-        name.setTextSize(15);
-        name.setTextColor(mainText());
-        name.setHint("שם הארוחה, למשל: ארוחת בוקר");
-        name.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-        name.setPadding(dp(9),dp(4),dp(9),dp(4));
-        name.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(210,222,232)));
-        name.setText(savedMealDraftName);
-        name.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
-            @Override public void onTextChanged(CharSequence value,int start,int before,int count) { savedMealDraftName=value.toString(); }
-            @Override public void afterTextChanged(Editable value) {}
-        });
-        body.addView(name,new LinearLayout.LayoutParams(-1,dp(43)));
-
-        double kcal=0,protein=0,fat=0,carbs=0;
-        for(int i=0;i<savedMealDraft.size();i++) {
-            final int index=i;
-            final AppDb.SavedMealItem item=savedMealDraft.get(i);
-            kcal+=item.kcal; protein+=item.protein;
-            if(item.fat>=0) fat+=item.fat;
-            if(item.carbs>=0) carbs+=item.carbs;
-            addChoiceButton(body,item.foodName+"\n"+Math.round(item.grams)+" גרם · "+Math.round(item.kcal)+" קק״ל · להסרה לחץ כאן",
-                ()->{savedMealDraft.remove(index);showMealBuilder();});
-        }
-        if(savedMealDraft.size()==0) smallNote("אין עדיין מרכיבים. לחץ על הכפתור למטה כדי לבחור מאכלים.");
-        else {
+        button("＋ הוספת מאכל למרכיבים",()->showFoodPicker(true));
+        if(savedMealDraft.size()==0) {
+            smallNote("עדיין אין מרכיבים. לחץ על הכפתור למעלה כדי לבחור מאכלים.");
+        } else {
+            double kcal=0,protein=0,fat=0,carbs=0;
+            for(int i=0;i<savedMealDraft.size();i++) {
+                final int index=i;
+                final AppDb.SavedMealItem item=savedMealDraft.get(i);
+                kcal+=item.kcal; protein+=item.protein;
+                if(item.fat>=0) fat+=item.fat;
+                if(item.carbs>=0) carbs+=item.carbs;
+                addChoiceButton(body,item.foodName+"\n"+Math.round(item.grams)+" גרם · "+Math.round(item.kcal)+" קק״ל · להסרה לחץ כאן",
+                    ()->{savedMealDraft.remove(index);showMealBuilder();});
+            }
             TextView total=text("סה״כ: "+Math.round(kcal)+" קלוריות · חלבון "+Math.round(protein)+" ג׳ · שומן "+Math.round(fat)+" ג׳ · פחמימות "+Math.round(carbs)+" ג׳",12,true);
             total.setTextColor(Color.rgb(39,151,101));
             total.setPadding(dp(2),dp(7),dp(2),dp(8));
             body.addView(total,new LinearLayout.LayoutParams(-1,-2));
         }
-        button("＋ הוספת מאכל למרכיבים",()->showFoodPicker(true));
-        button("שמירת הארוחה",()->{
-            String mealName=savedMealDraftName==null?"":savedMealDraftName.trim();
-            if(mealName.length()==0) { toast("הזן שם לארוחה."); return; }
-            if(savedMealDraft.size()==0) { toast("הוסף לפחות מאכל אחד לארוחה."); return; }
-            long id=db.saveMeal(mealName,savedMealDraft);
-            if(id>0) {
-                savedMealDraft=new ArrayList<AppDb.SavedMealItem>();
-                savedMealDraftName="";
-                toast("הארוחה נשמרה בהצלחה.");
-                showSavedMeals();
-            } else toast("לא ניתן היה לשמור את הארוחה.");
-        });
+        button("שמירת הארוחה",()->showSaveMealNameDialog());
         focusFirst();
     }
 
-    private void showWaterTracker() {
+    private void showSaveMealNameDialog() {
+        if(savedMealDraft==null || savedMealDraft.size()==0) {
+            toast("הוסף לפחות מאכל אחד לארוחה.");
+            return;
+        }
+        final EditText name=new EditText(this);
+        name.setSingleLine(true);
+        name.setTextSize(17);
+        name.setTextColor(mainText());
+        name.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        name.setHint("למשל: ארוחת בוקר");
+        name.setText(savedMealDraftName);
+        new AlertDialog.Builder(this).setTitle("שם לארוחה השמורה")
+            .setMessage("תן שם שקל לזהות בהמשך.")
+            .setView(name).setPositiveButton("שמירה",(dialog,which)->{
+                String mealName=name.getText().toString().trim();
+                if(mealName.length()==0) { toast("הזן שם לארוחה."); return; }
+                long id=db.saveMeal(mealName,savedMealDraft);
+                if(id>0) {
+                    savedMealDraft=new ArrayList<AppDb.SavedMealItem>();
+                    savedMealDraftName="";
+                    toast("הארוחה נשמרה בהצלחה.");
+                    showSavedMeals();
+                } else toast("לא ניתן היה לשמור את הארוחה.");
+            }).setNegativeButton("ביטול",null).show();
+    }
+
+        private void showWaterTracker() {
         screen="waterTracker";
         begin("מעקב שתייה","רישום פשוט של כמות המים במהלך היום");
         int target=Math.max(250,Math.min(10000,parseInt(db.setting("water_target_ml","2000"),2000)));
