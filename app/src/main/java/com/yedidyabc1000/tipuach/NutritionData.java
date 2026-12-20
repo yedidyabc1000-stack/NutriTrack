@@ -422,65 +422,100 @@ public final class NutritionData {
             if(custom) continue;
             ContentValues v=new ContentValues();
             v.put("name",p[1]); v.put("category",p[0]); v.put("kcal_100",kcal); v.put("protein_100",protein);
-            v.put("fat_100",fat); v.put("carbs_100",carbs); v.put("custom",0);
+            String[] portion=servingFor(p[0],p[1]);
+            v.put("fat_100",fat); v.put("carbs_100",carbs);
+            v.put("serving_name",portion[0]); v.put("serving_grams",Double.parseDouble(portion[1]));
+            v.put("search_aliases",aliasesFor(p[1])); v.put("custom",0);
             if(id>=0) db.update("foods",v,"_id=?",new String[]{String.valueOf(id)});
             else db.insert("foods",null,v);
         }
     }
 
-    private static double[] estimateMacros(String category,String name,double kcal,double protein) {
-        double fat=0.5, carbs=0.0;
-        if("פירות".equals(category) || "ירקות".equals(category)) {
-            fat=name.contains("אבוקדו")?14.7:0.3; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
-        } else if("לחם ודגנים".equals(category)) {
-            fat=name.contains("גרנולה")?14.0:(name.contains("קוואקר")?6.5:(name.contains("קרקר")?9.0:3.0));
-            carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
-        } else if("דגנים ותוספות".equals(category)) {
-            fat=name.contains("פירה")?3.0:0.8; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
-        } else if("מוצרי חלב וביצים".equals(category)) {
-            if(name.contains("חמאה")) { fat=81.0; carbs=0.1; }
-            else if(name.contains("חלמון")) { fat=27.0; carbs=3.6; }
-            else if(name.contains("ביצה")) { fat=10.6; carbs=1.1; }
-            else {
-                carbs=name.contains("יוגורט")?6.0:(name.contains("חלב")?5.0:3.0);
-                fat=Math.max(0.2,(kcal-4.0*protein-4.0*carbs)/9.0);
-            }
-        } else if("בשר ועוף".equals(category) || "דגים".equals(category)) {
-            carbs=(name.contains("נקניק")||name.contains("פסטרמה"))?2.0:0.0;
-            fat=Math.max(0.2,(kcal-4.0*protein-4.0*carbs)/9.0);
-        } else if("קטניות".equals(category)) {
-            fat=0.7; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
-        } else if("אגוזים וזרעים".equals(category)) {
-            carbs=(name.contains("צ׳יה")||name.contains("ציה")||name.contains("פשתן"))?29.0:18.0;
-            fat=Math.max(0.2,(kcal-4.0*protein-4.0*carbs)/9.0);
-        } else if("ממרחים ורטבים".equals(category)) {
-            if(name.contains("שמן")) { fat=100.0; carbs=0.0; }
-            else if(name.contains("מיונז")) { fat=75.0; carbs=1.0; }
-            else if(name.contains("טחינה")) { fat=25.0; carbs=10.0; }
-            else if(name.contains("חומוס")) { fat=17.0; carbs=14.0; }
-            else if(name.contains("דבש")||name.contains("ריבה")||name.contains("סילאן")||name.contains("קטשופ")) {
-                fat=0.2; carbs=Math.max(0.0,(kcal-4.0*protein)/4.0);
-            } else { fat=3.0; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0); }
-        } else if("מאכלים ישראליים".equals(category)) {
-            if(name.contains("סלט ירקות")) { fat=name.contains("שמן")?5.0:0.3; carbs=4.0; }
-            else if(name.contains("מרק")) { fat=1.5; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0); }
-            else if(name.contains("חביתה")||name.contains("שקשוקה")) { fat=8.0; carbs=4.0; }
-            else if(name.contains("שניצל")||name.contains("בורקס")||name.contains("פיצה")||name.contains("קיש")||name.contains("לביבה")) {
-                fat=12.0; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
-            } else { fat=5.0; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0); }
-        } else if("ממתקים וחטיפים".equals(category)) {
-            if(name.contains("מרשמלו")||name.contains("סורבה")||name.contains("בייגלה")) fat=2.0;
-            else if(name.contains("שוקולד")||name.contains("חלבה")||name.contains("צ׳יפס")||name.contains("וופל")) fat=30.0;
-            else if(name.contains("עוג")||name.contains("עוגי")) fat=17.0;
-            else fat=10.0;
-            carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
-        } else if("משקאות".equals(category)) {
-            fat=name.contains("חלב")?2.0:0.2; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
-        } else {
-            fat=1.0; carbs=Math.max(0.0,(kcal-4.0*protein-9.0*fat)/4.0);
+    private static String[] servingFor(String category,String name) {
+        String n=name;
+        if(n.contains("פיתה")) return new String[]{"פיתה בינונית","80"};
+        if(n.contains("חלה")) return new String[]{"פרוסת חלה","40"};
+        if(n.contains("באגט")) return new String[]{"חתיכת באגט","50"};
+        if(n.contains("לחמנייה") || n.contains("לחמניה")) return new String[]{"לחמנייה","70"};
+        if(n.contains("לחם")) return new String[]{"פרוסת לחם","30"};
+        if(n.contains("מצה")) return new String[]{"מצה","30"};
+        if(n.contains("קרקר")) return new String[]{"קרקר","8"};
+        if(n.contains("פריכית")) return new String[]{"פריכית","9"};
+        if(n.contains("בייגל")) return new String[]{"בייגל","95"};
+        if(n.contains("טורטייה")) return new String[]{"טורטייה","55"};
+        if(n.contains("קורנפלקס")) return new String[]{"כוס","30"};
+        if(n.contains("גרנולה")) return new String[]{"חצי כוס","45"};
+        if(n.contains("קוואקר") || n.contains("שיבולת שועל")) return new String[]{"חצי כוס","40"};
+        if(n.contains("אורז") || n.contains("פסטה") || n.contains("ספגטי") || n.contains("קוסקוס") || n.contains("בורגול") || n.contains("קינואה") || n.contains("פתיתים") || n.contains("כוסמת") || n.contains("אטריות")) {
+            return new String[]{n.contains("יבש")?"חצי כוס יבשה":"כוס מבושלת",n.contains("יבש")?"85":"160"};
         }
-        return new double[]{round(fat),round(carbs)};
+        if(n.contains("חלב") || "משקאות".equals(category)) return new String[]{"כוס","240"};
+        if(n.contains("יוגורט") || n.contains("קפיר") || n.contains("לאבנה")) return new String[]{"גביע","150"};
+        if(n.contains("קוטג")) return new String[]{"גביע","250"};
+        if(n.contains("גבינה") || n.contains("מוצרלה") || n.contains("פטה") || n.contains("בולגרית")) return new String[]{"פרוסה / מנה קטנה","25"};
+        if(n.contains("ביצה שלמה")) return new String[]{"ביצה","50"};
+        if(n.contains("חלבון ביצה")) return new String[]{"חלבון ביצה","33"};
+        if(n.contains("חלמון")) return new String[]{"חלמון","17"};
+        if(n.contains("ביצה")) return new String[]{"ביצה","50"};
+        if(n.contains("פסטרמה")) return new String[]{"פרוסה","20"};
+        if(n.contains("נקניק")) return new String[]{"יחידה","50"};
+        if("בשר ועוף".equals(category) || "דגים".equals(category)) {
+            if(n.contains("טונה")) return new String[]{"חצי קופסה מסוננת","56"};
+            return new String[]{"מנה","150"};
+        }
+        if("קטניות".equals(category)) return new String[]{"חצי כוס","90"};
+        if(n.contains("שמן")) return new String[]{"כף","14"};
+        if(n.contains("חומוס") || n.contains("טחינה") || n.contains("מיונז") || n.contains("קטשופ") || n.contains("חרדל") || n.contains("דבש") || n.contains("ריבה") || n.contains("סילאן") || n.contains("רוטב")) return new String[]{"כף","15"};
+        if("פירות".equals(category)) {
+            if(n.contains("בננה")) return new String[]{"בננה בינונית","120"};
+            if(n.contains("תפוח")) return new String[]{"תפוח בינוני","180"};
+            if(n.contains("תפוז")) return new String[]{"תפוז בינוני","130"};
+            if(n.contains("קלמנטינה")) return new String[]{"קלמנטינה","75"};
+            if(n.contains("תמר")) return new String[]{"תמר אחד","24"};
+            if(n.contains("ענבים")) return new String[]{"כוס ענבים","150"};
+            if(n.contains("אבטיח")) return new String[]{"פלח","280"};
+            if(n.contains("מלון")) return new String[]{"כוס קוביות","160"};
+            if(n.contains("תות")) return new String[]{"כוס תותים","150"};
+            return new String[]{"מנה / פרי בינוני","150"};
+        }
+        if("ירקות".equals(category)) {
+            if(n.contains("עגבנייה") || n.contains("עגבניה")) return new String[]{"עגבנייה בינונית","120"};
+            if(n.contains("מלפפון")) return new String[]{"מלפפון בינוני","200"};
+            if(n.contains("פלפל")) return new String[]{"פלפל בינוני","150"};
+            if(n.contains("גזר")) return new String[]{"גזר בינוני","60"};
+            if(n.contains("אבוקדו")) return new String[]{"חצי אבוקדו","75"};
+            return new String[]{"כוס / מנה","100"};
+        }
+        if("אגוזים וזרעים".equals(category)) return new String[]{"חופן","30"};
+        if(n.contains("שוקולד")) return new String[]{"קובייה","5"};
+        if(n.contains("עוג") || n.contains("ביסקוויט")) return new String[]{"יחידה","25"};
+        if(n.contains("גלידה")) return new String[]{"כדור","65"};
+        if(n.contains("מרק")) return new String[]{"קערה","250"};
+        if(n.contains("פיצה")) return new String[]{"משולש","120"};
+        if(n.contains("פלאפל")) return new String[]{"כדור","25"};
+        if("מאכלים ישראליים".equals(category)) return new String[]{"מנה","200"};
+        return new String[]{"","0"};
     }
 
+    private static String aliasesFor(String name) {
+        if(name.contains("לחם לבן")) return "לחם פרוס|פרוסת לחם|לחם רגיל|פרוסות לחם";
+        if(name.contains("לחם מחיטה מלאה")) return "לחם מלא|פרוסת לחם מלא|לחם דגנים";
+        if(name.contains("פיתה לבנה")) return "פיתה|פיתה רגילה";
+        if(name.contains("חלב 3 אחוז")) return "חלב רגיל|חלב מלא|חלב 3%";
+        if(name.contains("חלב 1 אחוז")) return "חלב דל שומן|חלב 1%";
+        if(name.contains("חזה עוף")) return "עוף|חזה עוף|נתח עוף";
+        if(name.contains("ביצה שלמה")) return "ביצה קשה|ביצים|ביצה";
+        if(name.contains("אורז לבן מבושל")) return "אורז|אורז לבן";
+        if(name.contains("טונה במים")) return "טונה|טונה מקופסה";
+        if(name.contains("יוגורט טבעי")) return "יוגורט|גביע יוגורט";
+        if(name.contains("קוטג")) return "גבינת קוטג|קוטג׳";
+        if(name.contains("בננה")) return "בננה|פרי";
+        if(name.contains("תפוח")) return "תפוח עץ|תפוח";
+        if(name.contains("קפה")) return "קפה";
+        if(name.contains("שמן זית")) return "שמן|שמן זית";
+        return "";
+    }
+
+    private static double[] estimateMacros(
     private static double round(double value) { return Math.round(Math.max(0.0,value)*10.0)/10.0; }
 }
