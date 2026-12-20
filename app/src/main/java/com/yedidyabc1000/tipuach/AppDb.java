@@ -10,10 +10,12 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.Collections;
+import java.util.Comparator;
 
 public class AppDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "tipuach.db";
-    private static final int DB_VERSION = 6;
+    private static final int DB_VERSION = 7;
 
     public static class Category {
         public long id;
@@ -57,6 +59,9 @@ public class AppDb extends SQLiteOpenHelper {
         public double protein100;
         public double fat100;
         public double carbs100;
+        public String servingName;
+        public double servingGrams;
+        public String searchAliases;
         public boolean custom;
     }
 
@@ -69,6 +74,8 @@ public class AppDb extends SQLiteOpenHelper {
         public double protein;
         public double fat;
         public double carbs;
+        public String quantityLabel;
+        public double quantityCount;
     }
 
     public static class Exercise {
@@ -104,7 +111,6 @@ public class AppDb extends SQLiteOpenHelper {
         seed(db);
         createHealthTables(db);
         NutritionData.seed(db);
-        WorkoutData.seed(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
@@ -137,13 +143,29 @@ public class AppDb extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE tasks ADD COLUMN window_start TEXT");
             db.execSQL("ALTER TABLE tasks ADD COLUMN window_end TEXT");
         }
+        if (oldVersion < 7) {
+            if (oldVersion >= 4) {
+                db.execSQL("ALTER TABLE foods ADD COLUMN serving_name TEXT NOT NULL DEFAULT ''");
+                db.execSQL("ALTER TABLE foods ADD COLUMN serving_grams REAL NOT NULL DEFAULT 0");
+                db.execSQL("ALTER TABLE foods ADD COLUMN search_aliases TEXT NOT NULL DEFAULT ''");
+                db.execSQL("ALTER TABLE food_logs ADD COLUMN quantity_label TEXT NOT NULL DEFAULT ''");
+                db.execSQL("ALTER TABLE food_logs ADD COLUMN quantity_count REAL NOT NULL DEFAULT 0");
+            }
+            db.delete("tasks",null,null);
+            db.delete("logs",null,null);
+            db.delete("categories",null,null);
+            db.delete("workout_items",null,null);
+            db.delete("workouts",null,null);
+            db.delete("exercises",null,null);
+            NutritionData.seed(db);
+        }
     }
 
     private void createHealthTables(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS profile (_id INTEGER PRIMARY KEY CHECK(_id=1), sex TEXT NOT NULL, age INTEGER NOT NULL, height_cm REAL NOT NULL, weight_kg REAL NOT NULL, waist_cm REAL DEFAULT 0, activity_factor REAL NOT NULL, activity_name TEXT NOT NULL, updated_on TEXT NOT NULL)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS foods (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, kcal_100 REAL NOT NULL, protein_100 REAL NOT NULL, fat_100 REAL NOT NULL DEFAULT -1, carbs_100 REAL NOT NULL DEFAULT -1, custom INTEGER DEFAULT 0)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS foods (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL, kcal_100 REAL NOT NULL, protein_100 REAL NOT NULL, fat_100 REAL NOT NULL DEFAULT -1, carbs_100 REAL NOT NULL DEFAULT -1, serving_name TEXT NOT NULL DEFAULT '', serving_grams REAL NOT NULL DEFAULT 0, search_aliases TEXT NOT NULL DEFAULT '', custom INTEGER DEFAULT 0)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_name ON foods(name)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS food_logs (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, meal TEXT NOT NULL, food_id INTEGER, food_name TEXT NOT NULL, grams REAL NOT NULL, kcal REAL NOT NULL, protein REAL NOT NULL, fat REAL NOT NULL DEFAULT -1, carbs REAL NOT NULL DEFAULT -1, created_at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS food_logs (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, meal TEXT NOT NULL, food_id INTEGER, food_name TEXT NOT NULL, grams REAL NOT NULL, kcal REAL NOT NULL, protein REAL NOT NULL, fat REAL NOT NULL DEFAULT -1, carbs REAL NOT NULL DEFAULT -1, quantity_label TEXT NOT NULL DEFAULT '', quantity_count REAL NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_logs_day ON food_logs(day)");
         db.execSQL("CREATE TABLE IF NOT EXISTS exercises (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, category TEXT NOT NULL, met REAL NOT NULL)");
         db.execSQL("CREATE TABLE IF NOT EXISTS workouts (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, duration_minutes INTEGER NOT NULL, met REAL NOT NULL, kcal REAL NOT NULL, created_at INTEGER NOT NULL)");
@@ -181,28 +203,105 @@ public class AppDb extends SQLiteOpenHelper {
     }
 
     public long addCustomFood(String name,String category,double kcal,double protein,double fat,double carbs) {
+        return addCustomFood(name,category,kcal,protein,fat,carbs,"",0);
+    }
+
+    public long addCustomFood(String name,String category,double kcal,double protein,double fat,double carbs,String servingName,double servingGrams) {
         ContentValues v=new ContentValues(); v.put("name",name); v.put("category",category);
-        v.put("kcal_100",kcal); v.put("protein_100",protein); v.put("fat_100",fat); v.put("carbs_100",carbs); v.put("custom",1);
+        v.put("kcal_100",kcal); v.put("protein_100",protein); v.put("fat_100",fat); v.put("carbs_100",carbs);
+        v.put("serving_name",servingName==null?"":servingName); v.put("serving_grams",Math.max(0,servingGrams)); v.put("custom",1);
         return getWritableDatabase().insert("foods",null,v);
     }
 
     public ArrayList<Food> getFoods(String query,String category) {
         ArrayList<Food> out=new ArrayList<Food>();
-        String selection=null; ArrayList<String> args=new ArrayList<String>();
-        if(query!=null && query.trim().length()>0) { selection="name LIKE ?"; args.add("%"+query.trim()+"%"); }
-        if(category!=null && !"הכל".equals(category)) {
-            if(selection==null) selection="category=?"; else selection+=" AND category=?";
-            args.add(category);
-        }
-        Cursor c=getReadableDatabase().query("foods",null,selection,args.isEmpty()?null:args.toArray(new String[args.size()]),null,null,"name COLLATE NOCASE");
+        String selection=null;
+        String[] args=null;
+        if(category!=null && !"הכל".equals(category)) { selection="category=?"; args=new String[]{category}; }
+        Cursor c=getReadableDatabase().query("foods",null,selection,args,null,null,"name COLLATE NOCASE");
         try { while(c.moveToNext()) {
-            Food f=new Food(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("name"));
-            f.category=c.getString(c.getColumnIndex("category")); f.kcal100=c.getDouble(c.getColumnIndex("kcal_100"));
-            f.protein100=c.getDouble(c.getColumnIndex("protein_100"));
-            f.fat100=c.getDouble(c.getColumnIndex("fat_100")); f.carbs100=c.getDouble(c.getColumnIndex("carbs_100")); f.custom=c.getInt(c.getColumnIndex("custom"))==1; out.add(f);
+            Food f=readFood(c);
+            String q=query==null?"":query.trim();
+            if(q.length()==0 || scoreFood(f,q)>=0) out.add(f);
         }} finally { c.close(); }
+        final String q=query==null?"":query.trim();
+        if(q.length()>0) Collections.sort(out,new Comparator<Food>() {
+            @Override public int compare(Food a,Food b) {
+                int score=Integer.compare(scoreFood(a,q),scoreFood(b,q));
+                return score!=0?score:a.name.compareToIgnoreCase(b.name);
+            }
+        });
         return out;
     }
+
+    private Food readFood(Cursor c) {
+        Food f=new Food();
+        f.id=c.getLong(c.getColumnIndex("_id"));
+        f.name=c.getString(c.getColumnIndex("name"));
+        f.category=c.getString(c.getColumnIndex("category"));
+        f.kcal100=c.getDouble(c.getColumnIndex("kcal_100"));
+        f.protein100=c.getDouble(c.getColumnIndex("protein_100"));
+        f.fat100=c.getDouble(c.getColumnIndex("fat_100"));
+        f.carbs100=c.getDouble(c.getColumnIndex("carbs_100"));
+        int servingName=c.getColumnIndex("serving_name");
+        int servingGrams=c.getColumnIndex("serving_grams");
+        int aliases=c.getColumnIndex("search_aliases");
+        f.servingName=servingName<0?"":c.getString(servingName);
+        f.servingGrams=servingGrams<0?0:c.getDouble(servingGrams);
+        f.searchAliases=aliases<0?"":c.getString(aliases);
+        f.custom=c.getInt(c.getColumnIndex("custom"))==1;
+        return f;
+    }
+
+    private String normalizeFoodText(String value) {
+        if(value==null) return "";
+        return value.toLowerCase(Locale.ROOT).replace("אחוז"," ").replace("%"," ")
+            .replaceAll("[^\\\\p{L}\\\\p{N}]+"," ").trim().replaceAll("\\\\s+"," ");
+    }
+
+    private int scoreFood(Food food,String query) {
+        String q=normalizeFoodText(query);
+        String name=normalizeFoodText(food.name);
+        String aliases=normalizeFoodText(food.searchAliases);
+        if(q.length()==0) return 0;
+        if(name.equals(q)) return 0;
+        if(aliases.equals(q)) return 1;
+        if(name.startsWith(q)) return 10;
+        if(aliases.startsWith(q)) return 12;
+        if(name.contains(q)) return 20;
+        if(aliases.contains(q)) return 22;
+        String source=name+" "+aliases;
+        String[] wanted=q.split(" ");
+        String[] available=source.split(" ");
+        int matched=0;
+        for(String token:wanted) {
+            boolean found=false;
+            for(String word:available) {
+                if(word.startsWith(token) || word.contains(token)) { found=true; break; }
+                if(token.length()>=4 && word.length()>=4 && editDistanceAtMostOne(token,word)) { found=true; break; }
+            }
+            if(found) matched++;
+        }
+        if(matched==wanted.length) return 30+Math.max(0,available.length-wanted.length);
+        return -1;
+    }
+
+    private boolean editDistanceAtMostOne(String a,String b) {
+        if(Math.abs(a.length()-b.length())>1) return false;
+        int i=0,j=0,diff=0;
+        while(i<a.length() && j<b.length()) {
+            if(a.charAt(i)==b.charAt(j)) {i++;j++;}
+            else {
+                if(++diff>1) return false;
+                if(a.length()>b.length()) i++;
+                else if(b.length()>a.length()) j++;
+                else {i++;j++;}
+            }
+        }
+        if(i<a.length() || j<b.length()) diff++;
+        return diff<=1;
+    }
+
 
     public ArrayList<String> getFoodCategories() {
         ArrayList<String> out=new ArrayList<String>(); out.add("הכל");
@@ -213,23 +312,24 @@ public class AppDb extends SQLiteOpenHelper {
 
     public Food getFood(long id) {
         Cursor c=getReadableDatabase().query("foods",null,"_id=?",new String[]{String.valueOf(id)},null,null,null);
-        try {
-            if(!c.moveToFirst()) return null;
-            Food f=new Food(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("name"));
-            f.category=c.getString(c.getColumnIndex("category")); f.kcal100=c.getDouble(c.getColumnIndex("kcal_100"));
-            f.protein100=c.getDouble(c.getColumnIndex("protein_100"));
-            f.fat100=c.getDouble(c.getColumnIndex("fat_100")); f.carbs100=c.getDouble(c.getColumnIndex("carbs_100")); f.custom=c.getInt(c.getColumnIndex("custom"))==1; return f;
-        } finally { c.close(); }
+        try { return c.moveToFirst()?readFood(c):null; } finally { c.close(); }
     }
 
     public long addFoodLog(String day,String meal,Food food,double grams) {
+        return addFoodLog(day,meal,food,grams,"",0);
+    }
+
+    public long addFoodLog(String day,String meal,Food food,double grams,String quantityLabel,double quantityCount) {
         double factor=grams/100.0;
         ContentValues v=new ContentValues(); v.put("day",day); v.put("meal",meal); v.put("food_id",food.id);
         v.put("food_name",food.name); v.put("grams",grams); v.put("kcal",food.kcal100*factor);
         v.put("protein",food.protein100*factor); v.put("fat",food.fat100<0?-1:food.fat100*factor);
-        v.put("carbs",food.carbs100<0?-1:food.carbs100*factor); v.put("created_at",System.currentTimeMillis());
+        v.put("carbs",food.carbs100<0?-1:food.carbs100*factor);
+        v.put("quantity_label",quantityLabel==null?"":quantityLabel); v.put("quantity_count",quantityCount);
+        v.put("created_at",System.currentTimeMillis());
         return getWritableDatabase().insert("food_logs",null,v);
     }
+
 
     public ArrayList<FoodLog> getFoodLogs(String day) {
         ArrayList<FoodLog> out=new ArrayList<FoodLog>();
@@ -238,7 +338,9 @@ public class AppDb extends SQLiteOpenHelper {
             FoodLog f=new FoodLog(); f.id=c.getLong(c.getColumnIndex("_id")); f.name=c.getString(c.getColumnIndex("food_name"));
             f.meal=c.getString(c.getColumnIndex("meal")); f.grams=c.getDouble(c.getColumnIndex("grams"));
             f.kcal=c.getDouble(c.getColumnIndex("kcal")); f.protein=c.getDouble(c.getColumnIndex("protein"));
-            f.fat=c.getDouble(c.getColumnIndex("fat")); f.carbs=c.getDouble(c.getColumnIndex("carbs")); out.add(f);
+            f.fat=c.getDouble(c.getColumnIndex("fat")); f.carbs=c.getDouble(c.getColumnIndex("carbs"));
+            int label=c.getColumnIndex("quantity_label"),count=c.getColumnIndex("quantity_count");
+            f.quantityLabel=label<0?"":c.getString(label); f.quantityCount=count<0?0:c.getDouble(count); out.add(f);
         }} finally { c.close(); } return out;
     }
 
@@ -304,51 +406,12 @@ public class AppDb extends SQLiteOpenHelper {
     }
 
     private void seed(SQLiteDatabase db) {
-        String today = day();
-        String[] cats = {"היגיינת הפה","פנים ועור","שיער וזקן","היגיינה אישית","תחזוקה תקופתית","קריאה","לימוד אנגלית","לימוד והתפתחות","ספורט"};
-        long[] ids = new long[cats.length];
-        for (int i=0;i<cats.length;i++) {
-            ContentValues v=new ContentValues(); v.put("name",cats[i]); v.put("sort_order",i); v.put("custom",0);
-            ids[i]=db.insert("categories",null,v);
-        }
-        addSeed(db,ids[0],"צחצוח שיניים בבוקר","DAILY",1,today);
-        addSeed(db,ids[0],"צחצוח שיניים בערב","DAILY",1,today);
-        addSeed(db,ids[0],"שימוש בחוט דנטלי","DAILY",1,today);
-        addSeed(db,ids[0],"שימוש במי פה","DAILY",1,today);
-        addSeed(db,ids[0],"ניקוי הלשון","DAILY",1,today);
-        addSeed(db,ids[1],"שטיפת פנים בבוקר","DAILY",1,today);
-        addSeed(db,ids[1],"שטיפת פנים בערב","DAILY",1,today);
-        addSeed(db,ids[1],"מריחת קרם לחות","DAILY",1,today);
-        addSeed(db,ids[1],"קרם הגנה במהלך היום","DAILY",1,today);
-        addSeed(db,ids[1],"טיפוח השפתיים","DAILY",1,today);
-        addSeed(db,ids[2],"סידור וסירוק השיער","DAILY",1,today);
-        addSeed(db,ids[2],"חפיפת שיער","INTERVAL",2,today);
-        addSeed(db,ids[2],"גילוח / סידור הזקן","INTERVAL",3,today);
-        addSeed(db,ids[2],"בדיקת צורך בתספורת","INTERVAL",28,today);
-        addSeed(db,ids[3],"מקלחת","DAILY",1,today);
-        addSeed(db,ids[3],"שימוש בדאודורנט","DAILY",1,today);
-        addSeed(db,ids[3],"החלפת בגדים","DAILY",1,today);
-        addSeed(db,ids[3],"החלפת גרביים","DAILY",1,today);
-        addSeed(db,ids[3],"החלפת בגדים תחתונים","DAILY",1,today);
-        addSeed(db,ids[3],"ניקוי חיצוני ועדין של האוזניים","INTERVAL",7,today);
-        addSeed(db,ids[3],"ניקוי וייבוש כפות הרגליים","DAILY",1,today);
-        addSeed(db,ids[4],"גזיזת ציפורניים בידיים","INTERVAL",10,today);
-        addSeed(db,ids[4],"גזיזת ציפורניים ברגליים","INTERVAL",21,today);
-        addSeed(db,ids[4],"החלפת מגבת","INTERVAL",3,today);
-        addSeed(db,ids[4],"ניקוי כלי טיפוח","WEEKLY",7,today);
-        addSeed(db,ids[5],"קריאה במשך 15 דקות","DAILY",1,today);
-        addSeed(db,ids[5],"קריאה בספר","DAILY",1,today);
-        addSeed(db,ids[6],"לימוד 5 מילים באנגלית","DAILY",1,today);
-        addSeed(db,ids[6],"תרגול קריאה באנגלית","DAILY",1,today);
-        addSeed(db,ids[6],"חזרה על מילים קודמות","DAILY",1,today);
-        addSeed(db,ids[7],"לימוד יומי","DAILY",1,today);
-        addSeed(db,ids[7],"חזרה על חומר שנלמד","DAILY",1,today);
-        addSeed(db,ids[8],"אימון / פעילות גופנית","INTERVAL",2,today);
-        addSeed(db,ids[8],"מתיחות","DAILY",1,today);
         putSetting(db,"goal_percent","80");
         putSetting(db,"goal_days","30");
         putSetting(db,"dark_mode","0");
+        putSetting(db,"fitness_goal","maintain");
     }
+
 
     private void addSeed(SQLiteDatabase db,long cat,String title,String frequency,int interval,String date) {
         ContentValues v=new ContentValues(); v.put("category_id",cat); v.put("title",title);
