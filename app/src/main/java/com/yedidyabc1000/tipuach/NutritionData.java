@@ -449,7 +449,7 @@ public final class NutritionData {
         if(n.contains("אורז") || n.contains("פסטה") || n.contains("ספגטי") || n.contains("קוסקוס") || n.contains("בורגול") || n.contains("קינואה") || n.contains("פתיתים") || n.contains("כוסמת") || n.contains("אטריות")) {
             return new String[]{n.contains("יבש")?"חצי כוס יבשה":"כוס מבושלת",n.contains("יבש")?"85":"160"};
         }
-        if(n.contains("חלב") || "משקאות".equals(category)) return new String[]{"כוס","240"};
+        if((n.contains("חלב") && !n.contains("חלבון")) || "משקאות".equals(category)) return new String[]{"כוס","240"};
         if(n.contains("יוגורט") || n.contains("קפיר") || n.contains("לאבנה")) return new String[]{"גביע","150"};
         if(n.contains("קוטג")) return new String[]{"גביע","250"};
         if(n.contains("גבינה") || n.contains("מוצרלה") || n.contains("פטה") || n.contains("בולגרית")) return new String[]{"פרוסה / מנה קטנה","25"};
