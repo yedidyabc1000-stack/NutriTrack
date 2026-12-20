@@ -103,38 +103,83 @@ public class MainActivity extends android.app.Activity {
             ?initialSeed%NutritionTips.ITEMS.length
             :(last+1)%NutritionTips.ITEMS.length;
         final int selected=index;
-        String[] tip=NutritionTips.ITEMS[selected];
+        final String[] tip=NutritionTips.ITEMS[selected];
+        screen="dailyTip";
+        begin("","");
+        LinearLayout header=new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setGravity(Gravity.CENTER);
+        header.setPadding(dp(4),dp(5),dp(4),dp(8));
+        TextView brand=text("מאזן תזונה",20,true);
+        brand.setGravity(Gravity.CENTER);
+        brand.setTextColor(isDark()?mainText():Color.rgb(38,91,157));
+        header.addView(brand,new LinearLayout.LayoutParams(-1,dp(29)));
+        TextView date=text(hebrewDate(Calendar.getInstance()),11,false);
+        date.setGravity(Gravity.CENTER);
+        date.setTextColor(secondaryText());
+        header.addView(date,new LinearLayout.LayoutParams(-1,dp(20)));
+        body.addView(header,new LinearLayout.LayoutParams(-1,dp(54)));
+
+        int accent="פעילות".equals(tip[0])?Color.rgb(205,132,43)
+            :"התאוששות".equals(tip[0])?Color.rgb(133,99,190)
+            :"הרגלים ומעקב".equals(tip[0])?Color.rgb(35,145,150)
+            :"בחירה חכמה".equals(tip[0])?Color.rgb(43,119,204)
+            :Color.rgb(42,151,103);
+        int pale=isDark()?blendColor(panelColor(),accent,0.20):blendColor(Color.WHITE,accent,0.10);
         LinearLayout panel=new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
-        panel.setPadding(dp(15),dp(12),dp(15),dp(12));
-        panel.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(76,91,108):Color.rgb(213,225,237)));
-        TextView topic=text(tip[0],14,true);
+        panel.setPadding(dp(17),dp(15),dp(17),dp(15));
+        panel.setBackgroundDrawable(buttonBackground(pale,isDark()?blendColor(panelColor(),accent,0.55):blendColor(Color.WHITE,accent,0.48)));
+        LinearLayout.LayoutParams panelLp=new LinearLayout.LayoutParams(-1,-2);
+        panelLp.topMargin=dp(3);
+        panelLp.bottomMargin=dp(12);
+        body.addView(panel,panelLp);
+
+        TextView sparkle=text("✦",31,true);
+        sparkle.setGravity(Gravity.CENTER);
+        sparkle.setTextColor(accent);
+        panel.addView(sparkle,new LinearLayout.LayoutParams(-1,dp(39)));
+        TextView eyebrow=text("רעיון קטן ליום טוב יותר",12,true);
+        eyebrow.setGravity(Gravity.CENTER);
+        eyebrow.setTextColor(secondaryText());
+        panel.addView(eyebrow,new LinearLayout.LayoutParams(-1,dp(24)));
+        TextView topic=text("  "+tip[0]+"  ",13,true);
         topic.setGravity(Gravity.CENTER);
-        topic.setTextColor(Color.rgb(43,119,204));
-        topic.setPadding(0,0,0,dp(7));
-        panel.addView(topic,new LinearLayout.LayoutParams(-1,-2));
-        TextView content=text(tip[1],17,true);
+        topic.setTextColor(accent);
+        topic.setBackgroundDrawable(buttonBackground(isDark()?blendColor(panelColor(),accent,0.25):blendColor(Color.WHITE,accent,0.18),isDark()?blendColor(panelColor(),accent,0.42):blendColor(Color.WHITE,accent,0.30)));
+        LinearLayout.LayoutParams topicLp=new LinearLayout.LayoutParams(-2,dp(30));
+        topicLp.gravity=Gravity.CENTER;
+        topicLp.topMargin=dp(5);
+        topicLp.bottomMargin=dp(9);
+        panel.addView(topic,topicLp);
+        TextView content=text(tip[1],18,true);
         content.setGravity(Gravity.CENTER);
         content.setTextColor(mainText());
-        content.setPadding(dp(3),dp(5),dp(3),dp(5));
+        content.setPadding(dp(2),dp(5),dp(2),dp(7));
+        content.setLineSpacing(dp(3),1.0f);
         panel.addView(content,new LinearLayout.LayoutParams(-1,-2));
-        AlertDialog dialog=new AlertDialog.Builder(this)
-            .setTitle("הטיפ היומי")
-            .setView(panel)
-            .setPositiveButton("כניסה לאפליקציה",(d,w)->{
-                db.setSetting("daily_tip_date",today);
-                db.setSetting("daily_tip_index",String.valueOf(selected));
-                showHome();
-            })
-            .create();
-        dialog.setCancelable(false);
-        dialog.setCanceledOnTouchOutside(false);
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(isDark()?Color.rgb(170,205,255):blue);
+
+        TextView note=text("לא צריך לשנות הכול בבת אחת — צעד קטן אחד מספיק להתחלה.",11,false);
+        note.setGravity(Gravity.CENTER);
+        note.setTextColor(secondaryText());
+        note.setPadding(dp(3),dp(3),dp(3),dp(5));
+        body.addView(note,new LinearLayout.LayoutParams(-1,-2));
+
+        TextView enter=compactButton("כניסה לאפליקציה",Color.rgb(43,119,204),()->{
+            db.setSetting("daily_tip_date",today);
+            db.setSetting("daily_tip_index",String.valueOf(selected));
+            showHome();
+        },false);
+        enter.setTextSize(16);
+        enter.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams enterLp=new LinearLayout.LayoutParams(-1,dp(46));
+        enterLp.topMargin=dp(5);
+        body.addView(enter,enterLp);
+        focusFirst();
     }
 
-    private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
+        private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
 
     private void begin(String title,String subtitle) {
         root = new LinearLayout(this);
@@ -869,17 +914,53 @@ public class MainActivity extends android.app.Activity {
         AppDb.Profile p=db.getProfile();
         if(p==null){showProfileWizard(true);return;}
         double[] totals=db.foodTotals(AppDb.day());
-        begin("", "מאזן יומי · "+hebrewDate(Calendar.getInstance()));
+        begin("","");
+        String name=db.setting("user_name","").trim();
+        LinearLayout welcome=new LinearLayout(this);
+        welcome.setOrientation(LinearLayout.VERTICAL);
+        welcome.setGravity(Gravity.CENTER_VERTICAL);
+        welcome.setPadding(dp(11),dp(4),dp(11),dp(4));
+        welcome.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(70,83,96):Color.rgb(217,229,241)));
+        TextView greeting=text(name.length()==0?"שלום וברוך הבא":"שלום, "+name,18,true);
+        greeting.setTextColor(isDark()?mainText():Color.rgb(38,91,157));
+        greeting.setPadding(0,0,0,0);
+        welcome.addView(greeting,new LinearLayout.LayoutParams(-1,dp(25)));
+        TextView subtitle=text("המאזן התזונתי שלך · "+hebrewDate(Calendar.getInstance()),11,false);
+        subtitle.setTextColor(secondaryText());
+        subtitle.setPadding(0,0,0,0);
+        welcome.addView(subtitle,new LinearLayout.LayoutParams(-1,dp(18)));
+        LinearLayout.LayoutParams welcomeLp=new LinearLayout.LayoutParams(-1,dp(51));
+        welcomeLp.bottomMargin=dp(6);
+        body.addView(welcome,welcomeLp);
+
         addCaloriesHero(totals[0],calorieTarget(p));
-        addDashboardMacro("חלבון",totals[1],proteinTarget(p),"גרם",Color.rgb(36,153,100));
-        addDashboardMacro("פחמימות",totals[3],carbTarget(p),"גרם",Color.rgb(218,143,43));
-        addDashboardMacro("שומנים",totals[2],fatTarget(p),"גרם",Color.rgb(133,99,190));
-        smallNote("יומן אכילה: כרטיס הקלוריות · הוספה: מקש התפריט");
+        TextView macroHeading=text("התקדמות ביעדי התזונה",13,true);
+        macroHeading.setTextColor(isDark()?mainText():Color.rgb(57,79,103));
+        macroHeading.setPadding(dp(2),dp(2),dp(2),dp(3));
+        body.addView(macroHeading,new LinearLayout.LayoutParams(-1,dp(23)));
+        LinearLayout macroRow=new LinearLayout(this);
+        macroRow.setOrientation(LinearLayout.HORIZONTAL);
+        macroRow.setGravity(Gravity.CENTER);
+        body.addView(macroRow,new LinearLayout.LayoutParams(-1,dp(63)));
+        addDashboardMacroTile(macroRow,"חלבון",totals[1],proteinTarget(p),Color.rgb(36,153,100));
+        addDashboardMacroTile(macroRow,"פחמימות",totals[3],carbTarget(p),Color.rgb(218,143,43));
+        addDashboardMacroTile(macroRow,"שומנים",totals[2],fatTarget(p),Color.rgb(133,99,190));
+
+        TextView addFood=compactButton("＋  הוספת מאכל",Color.rgb(43,119,204),()->showFoodPicker(),false);
+        addFood.setTextSize(15);
+        addFood.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        LinearLayout.LayoutParams addLp=new LinearLayout.LayoutParams(-1,dp(44));
+        addLp.topMargin=dp(7);
+        body.addView(addFood,addLp);
+        TextView hint=text("לחצן התפריט פותח חיפוש אוכל",11,false);
+        hint.setGravity(Gravity.CENTER);
+        hint.setTextColor(secondaryText());
+        hint.setPadding(0,dp(3),0,0);
+        body.addView(hint,new LinearLayout.LayoutParams(-1,dp(20)));
         focusFirst();
     }
 
-
-    private void addCaloriesHero(double consumed,int target) {
+        private void addCaloriesHero(double consumed,int target) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER);
@@ -932,44 +1013,43 @@ public class MainActivity extends android.app.Activity {
         body.addView(card,cardLp);
     }
 
-    private void addDashboardMacro(String title,double value,double target,String unit,int tint) {
+    private void addDashboardMacroTile(LinearLayout parent,String title,double value,double target,int tint) {
         LinearLayout card=new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(9),dp(3),dp(9),dp(3));
-        card.setBackgroundDrawable(buttonBackground(panelColor(),isDark()?Color.rgb(74,84,95):blendColor(Color.WHITE,tint,0.48)));
-        LinearLayout top=new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name=text(title,13,true);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(4),dp(5),dp(4),dp(4));
+        int base=isDark()?panelColor():Color.WHITE;
+        card.setBackgroundDrawable(buttonBackground(isDark()?blendColor(base,tint,0.15):blendColor(base,tint,0.09),isDark()?blendColor(base,tint,0.42):blendColor(base,tint,0.30)));
+        TextView name=text(title,12,true);
+        name.setGravity(Gravity.CENTER);
         name.setTextColor(tint);
         name.setPadding(0,0,0,0);
-        top.addView(name,new LinearLayout.LayoutParams(0,dp(18),1));
-        TextView amount=text(String.format(Locale.US,"%.0f / %.0f %s",value,target,unit),11,true);
+        card.addView(name,new LinearLayout.LayoutParams(-1,dp(17)));
+        TextView amount=text(String.format(Locale.US,"%.0f / %.0f ג׳",value,target),10,true);
+        amount.setGravity(Gravity.CENTER);
         amount.setTextColor(mainText());
-        amount.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
         amount.setPadding(0,0,0,0);
-        top.addView(amount,new LinearLayout.LayoutParams(-2,dp(18)));
-        card.addView(top,new LinearLayout.LayoutParams(-1,dp(18)));
+        card.addView(amount,new LinearLayout.LayoutParams(-1,dp(16)));
         LinearLayout track=new LinearLayout(this);
         track.setOrientation(LinearLayout.HORIZONTAL);
-        int trackColor=isDark()?Color.rgb(65,75,86):Color.rgb(230,234,239);
+        int trackColor=isDark()?Color.rgb(66,77,88):Color.rgb(225,231,237);
         track.setBackgroundDrawable(buttonBackground(trackColor,trackColor));
-        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(6));
-        trackLp.topMargin=dp(2);
+        LinearLayout.LayoutParams trackLp=new LinearLayout.LayoutParams(-1,dp(5));
+        trackLp.topMargin=dp(4);
         card.addView(track,trackLp);
         float fill=target<=0?0:(float)Math.max(0,Math.min(1,value/target));
         View done=new View(this);
-        done.setBackgroundDrawable(buttonBackground(tint,tint));
+        done.setBackgroundDrawable(buttonBackground(macroColor(value,target),macroColor(value,target)));
         track.addView(done,new LinearLayout.LayoutParams(0,-1,fill));
-        View left=new View(this);
-        track.addView(left,new LinearLayout.LayoutParams(0,-1,1f-fill));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(34));
-        lp.bottomMargin=dp(3);
-        body.addView(card,lp);
+        View rest=new View(this);
+        track.addView(rest,new LinearLayout.LayoutParams(0,-1,1f-fill));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(60),1);
+        lp.leftMargin=dp(3);
+        lp.rightMargin=dp(3);
+        parent.addView(card,lp);
     }
 
-
-    private void showFitnessHome() {
+        private void showFitnessHome() {
         screen="fitnessHome";
         begin("כושר","מעקב אימונים אישי");
         int target=parseInt(db.setting("workout_weekly_goal","3"),3);
@@ -981,8 +1061,9 @@ public class MainActivity extends android.app.Activity {
 
     private void showFoodPicker() {
         screen="foodPicker";
-        begin("הוספת אוכל","חפש לפי שם, כינוי או קטגוריה");
+        begin("הוספת מאכל","הקלד שם או בחר קטגוריה, ואז לחץ על חיפוש");
         final EditText search=new EditText(this);
+        search.setTag("food-search-input");
         search.setSingleLine(true);
         search.setHint("לדוגמה: לחם, שוקולד, חלב...");
         search.setTextSize(15);
@@ -1001,21 +1082,36 @@ public class MainActivity extends android.app.Activity {
         final ArrayList<String> categories=db.getFoodCategories();
         category.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,categories));
         LinearLayout.LayoutParams categoryLp=new LinearLayout.LayoutParams(-1,dp(38));
-        categoryLp.topMargin=dp(3);
+        categoryLp.topMargin=dp(4);
         body.addView(category,categoryLp);
 
         final LinearLayout results=new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
-        body.addView(results,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams resultsLp=new LinearLayout.LayoutParams(-1,-2);
+        resultsLp.topMargin=dp(5);
+        body.addView(results,resultsLp);
 
         final ArrayList<AppDb.Food> matches=new ArrayList<AppDb.Food>();
         final int[] visibleCount={8};
+        final boolean[] hasSearched={false};
         final Runnable[] render={null};
         render[0]=()->{
             results.removeAllViews();
+            if(!hasSearched[0]) {
+                TextView prompt=text("החיפוש ממתין ללחיצה שלך. אפשר להקליד שם מאכל או לבחור קטגוריה.",13,false);
+                prompt.setGravity(Gravity.CENTER);
+                prompt.setTextColor(secondaryText());
+                prompt.setPadding(dp(8),dp(13),dp(8),dp(13));
+                results.addView(prompt,new LinearLayout.LayoutParams(-1,-2));
+                return;
+            }
             int count=Math.min(matches.size(),visibleCount[0]);
             if(count==0) {
-                addChoiceButton(results,"לא נמצאו התאמות. נסה כתיב אחר או בחר קטגוריה.",()->{});
+                TextView empty=text("לא נמצאו התאמות. נסה כתיב אחר או בחר קטגוריה אחרת.",13,false);
+                empty.setGravity(Gravity.CENTER);
+                empty.setTextColor(secondaryText());
+                empty.setPadding(dp(8),dp(12),dp(8),dp(12));
+                results.addView(empty,new LinearLayout.LayoutParams(-1,-2));
             } else {
                 for(int i=0;i<count;i++) {
                     final AppDb.Food food=matches.get(i);
@@ -1036,38 +1132,48 @@ public class MainActivity extends android.app.Activity {
             }
         };
 
-        final Handler searchHandler=new Handler();
-        final Runnable[] pendingSearch={null};
         final Runnable[] runSearch={null};
         runSearch[0]=()->{
             String selectedCategory=category.getSelectedItem()==null?"הכל":category.getSelectedItem().toString();
+            String query=search.getText().toString().trim();
+            if(query.length()==0 && "הכל".equals(selectedCategory)) {
+                hasSearched[0]=false;
+                matches.clear();
+                render[0].run();
+                toast("הקלד שם מאכל או בחר קטגוריה לפני החיפוש.");
+                return;
+            }
+            hasSearched[0]=true;
             matches.clear();
-            matches.addAll(db.getFoods(search.getText().toString(),selectedCategory));
+            matches.addAll(db.getFoods(query,selectedCategory));
             visibleCount[0]=8;
             render[0].run();
         };
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
-            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
-                if(pendingSearch[0]!=null) searchHandler.removeCallbacks(pendingSearch[0]);
-                pendingSearch[0]=()->runSearch[0].run();
-                searchHandler.postDelayed(pendingSearch[0],180);
-            }
-            @Override public void afterTextChanged(Editable e) {}
-        });
-        category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id) {
-                if(pendingSearch[0]!=null) searchHandler.removeCallbacks(pendingSearch[0]);
+
+        search.setOnKeyListener((v,keyCode,event)->{
+            if(event.getAction()==KeyEvent.ACTION_DOWN &&
+                (keyCode==KeyEvent.KEYCODE_DPAD_CENTER || keyCode==KeyEvent.KEYCODE_ENTER)) {
                 runSearch[0].run();
+                return true;
             }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+            return false;
         });
-        runSearch[0].run();
+
+        TextView searchButton=compactButton("חיפוש במאגר",Color.rgb(43,119,204),()->runSearch[0].run(),false);
+        searchButton.setTextSize(15);
+        searchButton.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        searchButton.setTag("food-search-action");
+        LinearLayout.LayoutParams searchLp=new LinearLayout.LayoutParams(-1,dp(43));
+        searchLp.topMargin=dp(5);
+        body.addView(searchButton,searchLp);
+
+        render[0].run();
         button("הוספת מאכל אישי למאגר",()->addCustomFoodDialog());
+        smallNote("החיפוש אינו פועל בזמן ההקלדה — רק לאחר אישור.");
         focusFirst();
     }
 
-    private void addChoiceButton(LinearLayout parent,String title,Runnable action) {
+        private void addChoiceButton(LinearLayout parent,String title,Runnable action) {
         final TextView b=new TextView(this);
         b.setText(title); b.setTextSize(14); b.setTextColor(mainText()); b.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         b.setPadding(dp(10),dp(7),dp(10),dp(7)); b.setMinHeight(dp(43));
@@ -2077,6 +2183,7 @@ public class MainActivity extends android.app.Activity {
     private void toast(String value) { Toast.makeText(this,value,Toast.LENGTH_LONG).show(); }
 
     @Override public void onBackPressed() {
+        if("dailyTip".equals(screen)) return;
         if(mandatoryProfile){toast("יש להשלים את הפרופיל כדי להמשיך.");return;}
         if("category".equals(screen)){showCategories();return;}
         if("domainTasks".equals(screen)){showHome();return;}
