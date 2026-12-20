@@ -98,8 +98,9 @@ public class MainActivity extends android.app.Activity {
         }
         int last=parseInt(db.setting("daily_tip_index","-1"),-1);
         Calendar now=Calendar.getInstance();
+        int initialSeed=now.get(Calendar.DAY_OF_YEAR)*37+now.get(Calendar.YEAR);
         int index=last<0
-            ?Math.floorMod(now.get(Calendar.DAY_OF_YEAR)*37+now.get(Calendar.YEAR),NutritionTips.ITEMS.length)
+            ?initialSeed%NutritionTips.ITEMS.length
             :(last+1)%NutritionTips.ITEMS.length;
         final int selected=index;
         String[] tip=NutritionTips.ITEMS[selected];
@@ -1033,7 +1034,6 @@ public class MainActivity extends android.app.Activity {
                     });
                 }
             }
-            button("הוספת מאכל אישי למאגר",()->addCustomFoodDialog());
         };
 
         final Handler searchHandler=new Handler();
@@ -1063,6 +1063,7 @@ public class MainActivity extends android.app.Activity {
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) {}
         });
         runSearch[0].run();
+        button("הוספת מאכל אישי למאגר",()->addCustomFoodDialog());
         focusFirst();
     }
 
