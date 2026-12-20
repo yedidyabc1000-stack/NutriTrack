@@ -136,8 +136,7 @@ public class AppDb extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE foods ADD COLUMN carbs_100 REAL NOT NULL DEFAULT -1");
             db.execSQL("ALTER TABLE food_logs ADD COLUMN fat REAL NOT NULL DEFAULT -1");
             db.execSQL("ALTER TABLE food_logs ADD COLUMN carbs REAL NOT NULL DEFAULT -1");
-            NutritionData.seed(db);
-            db.execSQL("UPDATE food_logs SET fat=COALESCE((SELECT CASE WHEN f.fat_100>=0 THEN f.fat_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1), carbs=COALESCE((SELECT CASE WHEN f.carbs_100>=0 THEN f.carbs_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1)");
+            // NutritionData.seed runs after all version-7 columns have been added.
         }
         if (oldVersion < 6) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN window_start TEXT");
@@ -158,6 +157,9 @@ public class AppDb extends SQLiteOpenHelper {
             db.delete("workouts",null,null);
             db.delete("exercises",null,null);
             NutritionData.seed(db);
+            if (oldVersion < 5 && oldVersion >= 4) {
+                db.execSQL("UPDATE food_logs SET fat=COALESCE((SELECT CASE WHEN f.fat_100>=0 THEN f.fat_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1), carbs=COALESCE((SELECT CASE WHEN f.carbs_100>=0 THEN f.carbs_100*food_logs.grams/100.0 ELSE -1 END FROM foods f WHERE f._id=food_logs.food_id),-1)");
+            }
         }
     }
 
@@ -256,8 +258,9 @@ public class AppDb extends SQLiteOpenHelper {
     private String normalizeFoodText(String value) {
         if(value==null) return "";
         return value.toLowerCase(Locale.ROOT).replace("אחוז"," ").replace("%"," ")
-            .replaceAll("[^\\\\p{L}\\\\p{N}]+"," ").trim().replaceAll("\\\\s+"," ");
+            .replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll("\\s+"," ");
     }
+
 
     private int scoreFood(Food food,String query) {
         String q=normalizeFoodText(query);
