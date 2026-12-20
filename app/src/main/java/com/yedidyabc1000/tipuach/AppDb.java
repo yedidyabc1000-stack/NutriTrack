@@ -15,7 +15,7 @@ import java.util.Comparator;
 
 public class AppDb extends SQLiteOpenHelper {
     private static final String DB_NAME = "tipuach.db";
-    private static final int DB_VERSION = 8;
+    private static final int DB_VERSION = 9;
 
     public static class Category {
         public long id;
@@ -78,6 +78,35 @@ public class AppDb extends SQLiteOpenHelper {
         public double quantityCount;
     }
 
+
+    public static class SavedMeal {
+        public long id;
+        public String name;
+        public int itemCount;
+        public double kcal;
+    }
+
+    public static class SavedMealItem {
+        public long id;
+        public long mealId;
+        public long foodId;
+        public String foodName;
+        public double grams;
+        public double kcal;
+        public double protein;
+        public double fat;
+        public double carbs;
+        public String quantityLabel;
+        public double quantityCount;
+    }
+
+    public static class WaterLog {
+        public long id;
+        public String day;
+        public int amountMl;
+        public long createdAt;
+    }
+
     public static class Exercise {
         public long id;
         public String name;
@@ -111,6 +140,7 @@ public class AppDb extends SQLiteOpenHelper {
         seed(db);
         createHealthTables(db);
         NutritionData.seed(db);
+        createNutritionExtras(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
@@ -165,6 +195,17 @@ public class AppDb extends SQLiteOpenHelper {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_food_category_name ON foods(category,name)");
             NutritionData.seed(db);
         }
+        if (oldVersion < 9) {
+            createNutritionExtras(db);
+        }
+    }
+
+    private void createNutritionExtras(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS saved_meals (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS saved_meal_items (_id INTEGER PRIMARY KEY AUTOINCREMENT, meal_id INTEGER NOT NULL, food_id INTEGER, food_name TEXT NOT NULL, grams REAL NOT NULL, kcal REAL NOT NULL, protein REAL NOT NULL, fat REAL NOT NULL DEFAULT -1, carbs REAL NOT NULL DEFAULT -1, quantity_label TEXT NOT NULL DEFAULT '', quantity_count REAL NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_saved_meal_items_meal ON saved_meal_items(meal_id)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS water_logs (_id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, amount_ml INTEGER NOT NULL, created_at INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_water_logs_day ON water_logs(day)");
     }
 
     private void createHealthTables(SQLiteDatabase db) {
@@ -387,6 +428,120 @@ public class AppDb extends SQLiteOpenHelper {
     }
 
     public void deleteFoodLog(long id) { getWritableDatabase().delete("food_logs","_id=?",new String[]{String.valueOf(id)}); }
+
+
+    public long saveMeal(String name,ArrayList<SavedMealItem> items) {
+        if(name==null || name.trim().length()==0 || items==null || items.size()==0) return -1;
+        SQLiteDatabase database=getWritableDatabase();
+        long mealId=-1;
+        database.beginTransaction();
+        try {
+            ContentValues header=new ContentValues();
+            header.put("name",name.trim());
+            header.put("created_at",System.currentTimeMillis());
+            mealId=database.insert("saved_meals",null,header);
+            if(mealId<=0) return -1;
+            for(SavedMealItem item:items) {
+                ContentValues values=new ContentValues();
+                values.put("meal_id",mealId);
+                values.put("food_id",item.foodId);
+                values.put("food_name",item.foodName);
+                values.put("grams",item.grams);
+                values.put("kcal",item.kcal);
+                values.put("protein",item.protein);
+                values.put("fat",item.fat);
+                values.put("carbs",item.carbs);
+                values.put("quantity_label",item.quantityLabel==null?"":item.quantityLabel);
+                values.put("quantity_count",item.quantityCount);
+                database.insert("saved_meal_items",null,values);
+            }
+            database.setTransactionSuccessful();
+        } finally {
+            database.endTransaction();
+        }
+        return mealId;
+    }
+
+    public ArrayList<SavedMeal> getSavedMeals() {
+        ArrayList<SavedMeal> out=new ArrayList<SavedMeal>();
+        Cursor c=getReadableDatabase().rawQuery(
+            "SELECT m._id,m.name,COUNT(i._id),COALESCE(SUM(i.kcal),0) FROM saved_meals m LEFT JOIN saved_meal_items i ON i.meal_id=m._id GROUP BY m._id,m.name ORDER BY m.name COLLATE NOCASE",null);
+        try {
+            while(c.moveToNext()) {
+                SavedMeal meal=new SavedMeal();
+                meal.id=c.getLong(0);
+                meal.name=c.getString(1);
+                meal.itemCount=c.getInt(2);
+                meal.kcal=c.getDouble(3);
+                out.add(meal);
+            }
+        } finally { c.close(); }
+        return out;
+    }
+
+    public ArrayList<SavedMealItem> getSavedMealItems(long mealId) {
+        ArrayList<SavedMealItem> out=new ArrayList<SavedMealItem>();
+        Cursor c=getReadableDatabase().query("saved_meal_items",null,"meal_id=?",
+            new String[]{String.valueOf(mealId)},null,null,"_id");
+        try {
+            while(c.moveToNext()) {
+                SavedMealItem item=new SavedMealItem();
+                item.id=c.getLong(c.getColumnIndex("_id"));
+                item.mealId=c.getLong(c.getColumnIndex("meal_id"));
+                item.foodId=c.getLong(c.getColumnIndex("food_id"));
+                item.foodName=c.getString(c.getColumnIndex("food_name"));
+                item.grams=c.getDouble(c.getColumnIndex("grams"));
+                item.kcal=c.getDouble(c.getColumnIndex("kcal"));
+                item.protein=c.getDouble(c.getColumnIndex("protein"));
+                item.fat=c.getDouble(c.getColumnIndex("fat"));
+                item.carbs=c.getDouble(c.getColumnIndex("carbs"));
+                item.quantityLabel=c.getString(c.getColumnIndex("quantity_label"));
+                item.quantityCount=c.getDouble(c.getColumnIndex("quantity_count"));
+                out.add(item);
+            }
+        } finally { c.close(); }
+        return out;
+    }
+
+    public void deleteSavedMeal(long mealId) {
+        SQLiteDatabase database=getWritableDatabase();
+        database.delete("saved_meal_items","meal_id=?",new String[]{String.valueOf(mealId)});
+        database.delete("saved_meals","_id=?",new String[]{String.valueOf(mealId)});
+    }
+
+    public long addWaterLog(String day,int amountMl) {
+        if(day==null || amountMl<=0 || amountMl>5000) return -1;
+        ContentValues values=new ContentValues();
+        values.put("day",day);
+        values.put("amount_ml",amountMl);
+        values.put("created_at",System.currentTimeMillis());
+        return getWritableDatabase().insert("water_logs",null,values);
+    }
+
+    public int waterTotal(String day) {
+        Cursor c=getReadableDatabase().rawQuery("SELECT COALESCE(SUM(amount_ml),0) FROM water_logs WHERE day=?",new String[]{day});
+        try { return c.moveToFirst()?c.getInt(0):0; } finally { c.close(); }
+    }
+
+    public ArrayList<WaterLog> getWaterLogs(String day) {
+        ArrayList<WaterLog> out=new ArrayList<WaterLog>();
+        Cursor c=getReadableDatabase().query("water_logs",null,"day=?",new String[]{day},null,null,"created_at DESC,_id DESC");
+        try {
+            while(c.moveToNext()) {
+                WaterLog log=new WaterLog();
+                log.id=c.getLong(c.getColumnIndex("_id"));
+                log.day=c.getString(c.getColumnIndex("day"));
+                log.amountMl=c.getInt(c.getColumnIndex("amount_ml"));
+                log.createdAt=c.getLong(c.getColumnIndex("created_at"));
+                out.add(log);
+            }
+        } finally { c.close(); }
+        return out;
+    }
+
+    public boolean deleteWaterLog(long id) {
+        return getWritableDatabase().delete("water_logs","_id=?",new String[]{String.valueOf(id)})>0;
+    }
 
     public ArrayList<Exercise> getExercises(String category) {
         ArrayList<Exercise> out=new ArrayList<Exercise>();
